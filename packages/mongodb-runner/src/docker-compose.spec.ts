@@ -171,6 +171,7 @@ describe('docker-compose', function () {
       echo $((n + 1)) > '${upCount}'
       if [ "$n" -lt ${upFailures} ]; then echo "image pull timed out" >&2; exit 1; fi;;
     *" down "*) exit ${downExitCode};;
+    *" logs "*) echo "some-service-1 | fake log line";;
   esac
   exit 0
   `,
@@ -185,6 +186,33 @@ describe('docker-compose', function () {
           .split('\n')
           .map((line) => line.replace(/^compose -f \S+ -p \S+ /, ''));
       }
+
+      it('snapshots the logs into logDir before taking the project down', async function () {
+        await writeFailingDocker(99, 0);
+        const logDir = path.join(tmpDir, 'logs');
+        let error: Error | undefined;
+        try {
+          await DockerComposeProject.start('compose.yml', {
+            projectName: 'snapshot-proj',
+            logDir,
+            upAttempts: 1,
+          });
+        } catch (err) {
+          error = err as Error;
+        }
+        expect(error?.message).to.match(/^docker compose up failed/);
+        expect(await composeCommands()).to.deep.equal([
+          'up -d',
+          'logs --no-color --timestamps',
+          'down --volumes',
+        ]);
+        const files = await fs.readdir(logDir);
+        expect(files).to.have.lengthOf(1);
+        expect(files[0]).to.match(/^docker-compose-snapshot-proj-.+\.log$/);
+        expect(
+          await fs.readFile(path.join(logDir, files[0]), 'utf8'),
+        ).to.include('fake log line');
+      });
 
       it('takes the project down and retries', async function () {
         await writeFailingDocker(1, 0);

@@ -177,6 +177,20 @@ export class DockerComposeProject {
       // so take the project down before retrying, or before giving up so the
       // caller does not leak them. If that fails, retrying could leave two
       // copies of the project running at once, so give up.
+      if (options.logDir) {
+        // The log follower only starts after a successful `up`, so snapshot
+        // the logs of any containers this attempt started before `down`
+        // removes them.
+        try {
+          await new DockerComposeProject(
+            composeFile,
+            projectName,
+            options.env,
+          ).dumpLogs(options.logDir);
+        } catch (err) {
+          debug('failed to dump docker compose logs after failed up', err);
+        }
+      }
       const down = await runDockerCompose(
         composeFile,
         projectName,
