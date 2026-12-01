@@ -2,7 +2,7 @@ import { spawn } from 'child_process';
 import { once } from 'events';
 import { promises as fs } from 'fs';
 import path from 'path';
-import { debug, uuid } from './util';
+import { debug, sleep, uuid } from './util';
 
 /** Strip any characters that are not safe to use in a filename. */
 export function sanitizeForFilename(value: string): string {
@@ -30,11 +30,24 @@ export interface DockerComposeProjectOptions {
    */
   logDir?: string;
   /**
-   * Called immediately before `docker compose up` runs, after the project name
-   * is resolved. Use this to release resources that would otherwise prevent the
-   * containers from binding (e.g. reserved host ports).
+   * Called once, before the first `docker compose up` attempt, after the
+   * project name is resolved. Use this to release resources that would
+   * otherwise prevent the containers from binding (e.g. reserved host ports).
    */
   beforeUp?: () => Promise<void> | void;
+  /**
+   * How many times to try `docker compose up` before giving up. A failed `up`
+   * is often transient (e.g. an image pull timing out), and the images pulled
+   * so far stay in the local cache, so retrying is cheap. Each failed attempt
+   * is followed by `docker compose down --volumes` on the project, so a
+   * `projectName` that is already in use is taken down. Defaults to 3.
+   */
+  upAttempts?: number;
+  /**
+   * How long to wait between `docker compose up` attempts, in milliseconds.
+   * Defaults to 15000.
+   */
+  upRetryIntervalMs?: number;
 }
 
 function dockerComposeArgs(
@@ -147,16 +160,43 @@ export class DockerComposeProject {
     if (options.beforeUp) {
       await options.beforeUp();
     }
-    const { code, stderr } = await runDockerCompose(
-      composeFile,
-      projectName,
-      options.env,
-      ['up', '-d'],
-    );
-    if (code !== 0) {
-      throw new Error(
+    const upAttempts = Math.max(1, Math.floor(options.upAttempts ?? 3) || 1);
+    const upRetryIntervalMs = options.upRetryIntervalMs ?? 15_000;
+    for (let attempt = 1; ; attempt++) {
+      const { code, stderr } = await runDockerCompose(
+        composeFile,
+        projectName,
+        options.env,
+        ['up', '-d'],
+      );
+      if (code === 0) break;
+      const upError = new Error(
         `docker compose up failed with exit code ${String(code)}: ${stderr}`,
       );
+      // An `up` that got past the image pulls can leave containers running,
+      // so take the project down before retrying, or before giving up so the
+      // caller does not leak them. If that fails, retrying could leave two
+      // copies of the project running at once, so give up.
+      const down = await runDockerCompose(
+        composeFile,
+        projectName,
+        options.env,
+        ['down', '--volumes'],
+      );
+      if (down.code !== 0) {
+        debug('docker compose down after failed up failed', {
+          code: String(down.code),
+          stderr: down.stderr,
+        });
+        throw upError;
+      }
+      if (attempt >= upAttempts) throw upError;
+      debug('docker compose up failed; retrying', {
+        attempt,
+        upAttempts,
+        code: String(code),
+      });
+      await sleep(upRetryIntervalMs);
     }
     debug('docker compose project started');
     let logFollowerPid: number | undefined;
