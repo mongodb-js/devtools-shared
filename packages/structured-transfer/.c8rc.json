@@ -1,0 +1,6 @@
+{
+  "all": true,
+  "extension": [".mjs", ".mts"],
+  "include": ["dist/**/*.mjs", "src/**/*.mts"],
+  "reporter": ["text", "html", "lcov"]
+}
