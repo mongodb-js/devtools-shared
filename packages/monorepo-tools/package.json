@@ -71,12 +71,12 @@
     "chalk": "^5.6.2",
     "find-up": "^4.1.0",
     "git-log-parser": "^1.2.1",
-    "glob": "^14.0.2",
+    "glob": "^14.0.6",
     "minimist": "^1.2.8",
     "ora": "^5.4.0",
     "pacote": "^21.5.1",
     "pkg-up": "^5.0.0",
-    "semver": "^7.8.5",
+    "semver": "^7.8.6",
     "toposort": "^2.0.2"
   },
   "publishConfig": {

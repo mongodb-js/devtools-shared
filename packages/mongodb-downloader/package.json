@@ -52,13 +52,13 @@
     "reformat": "npm run prettier -- --write ."
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1137.0",
+    "@aws-sdk/client-s3": "^3.1178.0",
     "@mongodb-js/mongodb-artifact-url": "^2.0.6",
     "@xhmikosr/decompress": "^11.1.4",
     "debug": "^4.4.0",
     "node-fetch": "^2.7.0",
     "proper-lockfile": "^4.1.2",
-    "tar": "^7.5.22"
+    "tar": "^7.5.24"
   },
   "devDependencies": {
     "@mongodb-js/eslint-config-devtools": "^0.11.16",
