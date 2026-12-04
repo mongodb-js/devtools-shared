@@ -1,3 +1,4 @@
+import { bsonType } from 'bson';
 import { isBSONValue } from './bson.mjs';
 
 /**
@@ -46,12 +47,12 @@ function isPlainObject(value: object): boolean {
  * more BSON, e.g. an ObjectId in a DBRef's `oid`. Every other BSON value is a
  * leaf.
  */
-function bsonChildren(value: { _bsontype: string }): Entry[] {
-  if (value._bsontype === 'Code') {
+function bsonChildren(value: { [bsonType]: string }): Entry[] {
+  if (value[bsonType] === 'Code') {
     const { scope } = value as unknown as { scope?: unknown };
     return [{ parent: value, key: 'scope', value: scope }];
   }
-  if (value._bsontype === 'DBRef') {
+  if (value[bsonType] === 'DBRef') {
     const { oid, fields } = value as unknown as {
       oid?: unknown;
       fields?: unknown;
