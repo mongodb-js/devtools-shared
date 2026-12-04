@@ -1,6 +1,6 @@
 import { promises as fs } from 'fs';
 import path from 'path';
-import findUp from 'find-up';
+import { findUp } from 'find-up';
 
 // Type definitions for a subset of what package.json generally contains.
 // (See also https://docs.npmjs.com/cli/v7/configuring-npm/package-json)

@@ -49,7 +49,7 @@ async function createJiraTicket(
     },
   }).then(async (res) =>
     res.ok
-      ? (await res.json()).total > 0
+      ? ((await res.json()) as any).total > 0
       : Promise.reject(
           new Error(`HTTP error: ${res.status}. ${await res.text()}`),
         ),
@@ -94,7 +94,7 @@ async function createJiraTicket(
     throw new Error(`HTTP error: ${response.status}. ${await response.text()}`);
   }
 
-  const key: string = (await response.json())?.key;
+  const key: string = ((await response.json()) as any)?.key;
   console.info('Created issue:', `${jiraBaseUrl}/browse/${key}`);
 }
 

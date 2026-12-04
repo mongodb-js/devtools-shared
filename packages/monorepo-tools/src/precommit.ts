@@ -6,7 +6,7 @@ import { pkgUp } from 'pkg-up';
 import { promisify } from 'util';
 import { execFile } from 'child_process';
 import * as fs from 'fs/promises';
-import findUp from 'find-up';
+import { findUp } from 'find-up';
 const execFileAsync = promisify(execFile);
 
 async function main(fileList: string[]) {
