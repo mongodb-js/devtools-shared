@@ -17,7 +17,7 @@ import {
 import { calculateReplacements, intersects } from './utils/semver-helpers';
 import type { ParsedArgs } from 'minimist';
 import minimist from 'minimist';
-import type ora from 'ora';
+import type { Ora } from 'ora';
 
 const DEPENDENCY_GROUPS = [
   'peerDependencies',
@@ -354,7 +354,7 @@ function normalizeIgnore(
 }
 
 async function applyFixes(
-  this: ora.Ora,
+  this: Ora,
   { deduped, mismatched }: Report,
   includeMismatched = false,
   fixOnly = new Set(),

@@ -1,6 +1,6 @@
 /* eslint-disable no-console */
 import path from 'path';
-import findUp from 'find-up';
+import { findUpSync } from 'find-up';
 import fs from 'fs';
 
 function resolvePackage(packageName: string, from: string) {
@@ -15,7 +15,7 @@ function resolvePackage(packageName: string, from: string) {
 }
 
 export function findPackageLocation(packageName: string, from: string): string {
-  const packageJsonPath = findUp.sync('package.json', {
+  const packageJsonPath = findUpSync('package.json', {
     cwd: resolvePackage(packageName, from),
     allowSymlinks: false,
   });
@@ -43,7 +43,7 @@ function getProductionDeps(packageLocation: string) {
 }
 
 export function findAllProdDepsTreeLocations(from = process.cwd()): string[] {
-  const rootPackageJsonPath = findUp.sync('package.json', { cwd: from });
+  const rootPackageJsonPath = findUpSync('package.json', { cwd: from });
   if (!rootPackageJsonPath) {
     throw new Error('cannot find root package.json');
   }
