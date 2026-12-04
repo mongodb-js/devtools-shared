@@ -74,7 +74,7 @@
     "pac-proxy-agent": "^7.0.2",
     "socks-proxy-agent": "^8.0.4",
     "ssh2": "^1.17.0",
-    "system-ca": "^3.0.0"
+    "system-ca": "^3.0.1"
   },
   "devDependencies": {
     "@mongodb-js/eslint-config-devtools": "^0.11.16",

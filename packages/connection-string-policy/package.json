@@ -71,7 +71,7 @@
   },
   "dependencies": {
     "@mongodb-js/mongodb-build-info": "^1.9.21",
-    "mongodb-connection-string-url": "^7.0.2"
+    "mongodb-connection-string-url": "^7.0.3"
   },
   "peerDependencies": {
     "mongodb": "^7.0.0"
