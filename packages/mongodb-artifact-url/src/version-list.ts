@@ -147,7 +147,7 @@ async function getFullJSON(opts: VersionListOpts): Promise<FullJSON> {
       }
     }
   }
-  return fullJSON!;
+  return fullJSON;
 }
 
 export async function getVersion(opts: VersionListOpts): Promise<VersionInfo> {
