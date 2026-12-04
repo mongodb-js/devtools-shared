@@ -1,32 +1,31 @@
-import { BSON } from 'bson';
+import { BSON, bsonType } from 'bson';
 import type { Replacer } from './messagify.mjs';
 
 /** The BSON type of each BSON value in a message, by instance */
 export type BSONValues = Map<object, string>;
 
-const BSON_PROTOTYPES = new Map<string, object>([
-  ['BSONRegExp', BSON.BSONRegExp.prototype],
-  ['BSONSymbol', BSON.BSONSymbol.prototype],
-  ['Binary', BSON.Binary.prototype],
-  ['Code', BSON.Code.prototype],
-  ['DBRef', BSON.DBRef.prototype],
-  ['Decimal128', BSON.Decimal128.prototype],
-  ['Double', BSON.Double.prototype],
-  ['Int32', BSON.Int32.prototype],
-  ['Long', BSON.Long.prototype],
-  ['MaxKey', BSON.MaxKey.prototype],
-  ['MinKey', BSON.MinKey.prototype],
-  ['ObjectId', BSON.ObjectId.prototype],
-  ['Timestamp', BSON.Timestamp.prototype],
-  ['UUID', BSON.UUID.prototype],
-]);
+const BSON_PROTOTYPES = new Map<string, object>()
+  .set('BSONRegExp', BSON.BSONRegExp.prototype)
+  .set('BSONSymbol', BSON.BSONSymbol.prototype)
+  .set('Binary', BSON.Binary.prototype)
+  .set('Code', BSON.Code.prototype)
+  .set('DBRef', BSON.DBRef.prototype)
+  .set('Decimal128', BSON.Decimal128.prototype)
+  .set('Double', BSON.Double.prototype)
+  .set('Int32', BSON.Int32.prototype)
+  .set('Long', BSON.Long.prototype)
+  .set('MaxKey', BSON.MaxKey.prototype)
+  .set('MinKey', BSON.MinKey.prototype)
+  .set('ObjectId', BSON.ObjectId.prototype)
+  .set('Timestamp', BSON.Timestamp.prototype)
+  .set('UUID', BSON.UUID.prototype);
 
 /**
- * Recognised by `_bsontype` rather than `instanceof`, so values made by
+ * Recognised by [bsonType] rather than `instanceof`, so values made by
  * another copy of `bson` are found too.
  */
-export function isBSONValue(value: object): value is { _bsontype: string } {
-  const tag = (value as { _bsontype?: unknown })._bsontype;
+export function isBSONValue(value: object): value is { [bsonType]: string } {
+  const tag = (value as { [bsonType]?: unknown })[bsonType];
   return typeof tag === 'string' && BSON_PROTOTYPES.has(tag);
 }
 
@@ -44,7 +43,7 @@ export class BSONReplacer implements Replacer {
     // UUID and Binary share the `Binary` tag
     this.bsonValues.set(
       value,
-      value instanceof BSON.UUID ? 'UUID' : value._bsontype,
+      value instanceof BSON.UUID ? 'UUID' : value[bsonType],
     );
   }
 }
