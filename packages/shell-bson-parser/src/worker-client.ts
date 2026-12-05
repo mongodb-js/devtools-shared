@@ -1,6 +1,7 @@
 import * as WebWorkerModule from 'web-worker';
 const WebWorker = (WebWorkerModule as unknown as { default: typeof Worker })
   .default;
+import { deserializeError } from '@mongodb-js/structured-transfer';
 import { trackBSON, untrackBSON } from './structured-clone-bson.js';
 import type { WorkerResponse } from './worker-types.js';
 
@@ -85,12 +86,7 @@ function createWorker(): Promise<Worker> {
       clearTimeout(entry.executionTimer);
       pending.delete(response.id);
       if (!response.ok) {
-        const { error, errorProps } = response;
-        entry.reject(
-          typeof error === 'object' && error !== null
-            ? Object.assign(error, errorProps)
-            : error,
-        );
+        entry.reject(deserializeError(response) as Error);
         return;
       }
       try {
