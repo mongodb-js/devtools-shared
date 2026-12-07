@@ -104,9 +104,15 @@ function changedFilesFromEnv() {
   if (event === 'workflow_dispatch' || !base || /^0+$/.test(base)) return null;
   const git = (...args) =>
     execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8' }).trim();
-  const from =
-    event === 'pull_request' ? git('merge-base', base, 'HEAD') : base;
-  return git('diff', '--name-only', from, 'HEAD').split('\n').filter(Boolean);
+  try {
+    const from =
+      event === 'pull_request' ? git('merge-base', base, 'HEAD') : base;
+    return git('diff', '--name-only', from, 'HEAD').split('\n').filter(Boolean);
+  } catch (err) {
+    // e.g. a force-push whose `before` commit is no longer in history.
+    console.error(`Cannot diff against ${base}, running all groups:`, err);
+    return null;
+  }
 }
 
 if (import.meta.main) {
