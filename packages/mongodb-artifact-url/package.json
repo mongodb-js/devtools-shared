@@ -1,6 +1,6 @@
 {
   "name": "@mongodb-js/mongodb-artifact-url",
-  "version": "2.0.7",
+  "version": "2.0.8",
   "description": "Lookup download URLs for MongoDB versions.",
   "scripts": {
     "bootstrap": "npm run compile",

@@ -13,7 +13,7 @@
     "email": "compass@mongodb.com"
   },
   "homepage": "https://github.com/mongodb-js/devtools-shared",
-  "version": "8.8.1",
+  "version": "8.8.2",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mongodb-js/devtools-shared.git"
@@ -60,7 +60,7 @@
     "reformat": "npm run prettier -- --write ."
   },
   "dependencies": {
-    "@mongodb-js/mongodb-downloader": "^3.0.8",
+    "@mongodb-js/mongodb-downloader": "^3.0.9",
     "@mongodb-js/oidc-mock-provider": "^0.14.1",
     "@mongodb-js/saslprep": "^1.6.4",
     "@peculiar/asn1-schema": "^3.1.0",
