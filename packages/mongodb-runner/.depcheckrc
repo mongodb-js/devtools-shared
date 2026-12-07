@@ -6,5 +6,7 @@ ignores:
   # this is explicitly called as a dependency to make sure that is bootstrapped
   # before mongodb-runner, since it is required via mongodb
   - '@mongodb-js/saslprep'
+  # peer dependency of @peculiar/x509 / @peculiar/asn1-schema, not imported directly
+  - 'asn1js'
 ignore-patterns:
   - 'dist'
