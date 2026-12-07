@@ -55,7 +55,7 @@
   "dependencies": {
     "@mongodb-js/mongodb-schema": "^12.8.25",
     "@mongodb-js/ts-autocomplete": "^0.5.22",
-    "@mongosh/shell-api": "^5.9.0",
+    "@mongosh/shell-api": "^5.9.12",
     "debug": "^4.4.0",
     "lodash": "^4.17.21",
     "node-cache": "^5.1.2",

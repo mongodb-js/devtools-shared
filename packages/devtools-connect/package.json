@@ -50,8 +50,8 @@
     "@mongodb-js/devtools-proxy-support": "^0.7.33",
     "@mongodb-js/oidc-http-server-pages": "^2.0.11",
     "lodash.merge": "^4.6.2",
-    "mongodb-connection-string-url": "^7.0.2",
-    "socks": "^2.8.10"
+    "mongodb-connection-string-url": "^7.0.3",
+    "socks": "^2.8.11"
   },
   "peerDependencies": {
     "@mongodb-js/oidc-plugin": "^2.0.8",
@@ -80,7 +80,7 @@
     "mongodb-log-writer": "^3.0.7",
     "mongodb6": "npm:mongodb@^6.9.0",
     "nyc": "^18.0.0",
-    "os-dns-native": "^2.1.2",
+    "os-dns-native": "^2.1.6",
     "prettier": "^3.9.10",
     "resolve-mongodb-srv": "^1.1.7",
     "ts-node": "^10.9.2",
@@ -89,8 +89,8 @@
   },
   "optionalDependencies": {
     "kerberos": "^2.1.0 || ^7.0.0",
-    "mongodb-client-encryption": "^7.2.1",
-    "os-dns-native": "^2.1.2",
+    "mongodb-client-encryption": "^7.2.2",
+    "os-dns-native": "^2.1.6",
     "resolve-mongodb-srv": "^1.1.7"
   }
 }
