@@ -17,25 +17,45 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # Decides which test groups run. Special groups (e.g. mongodb-runner) are
+  # only included when their paths changed; all the logic is in the script.
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.2
+
+      - name: Compute matrix
+        id: matrix
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: echo "matrix=$(node .github/scripts/compute-test-group.mjs matrix)" >> "$GITHUB_OUTPUT"
+
   check-and-test:
     name: Check and Test
+    needs: plan
 
     timeout-minutes: 60
 
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        # Tests are split across hosts into groups by package (see
-        # compute-test-group.mjs). When changing the group count, keep
-        # TOTAL_GROUPS below in sync with the number of numbered entries here.
-        # mongodb-runner is much slower and has a dedicated conditional group.
-        group: [1, 2, 3, 4, mongodb-runner]
+        # Groups come from the `plan` job (see compute-test-group.mjs).
+        group: ${{ fromJSON(needs.plan.outputs.matrix).group }}
       fail-fast: false
 
     runs-on: ${{ matrix.os }}
-
-    env:
-      TOTAL_GROUPS: 4
 
     # Steps represent a sequence of tasks that will be executed as part of the job
     steps:
@@ -50,6 +70,10 @@ jobs:
         run: echo "SINCE_REF=HEAD~1" >> $GITHUB_ENV
         shell: bash
 
+      - name: Install Deps Ubuntu
+        if: ${{ runner.os == 'Linux' }}
+        run: sudo apt-get -y update && sudo apt-get -y install libkrb5-dev libsecret-1-dev net-tools libstdc++6 gnome-keyring
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -63,39 +87,10 @@ jobs:
           node-version: 24.22.2
           cache: "npm"
 
-      # Use the whole push range, or the PR's changes since its merge base.
-      # Only changes under mongodb-runner trigger its dedicated test group.
-      - name: Check whether runner tests are affected
-        if: ${{ matrix.group == 'mongodb-runner' }}
-        id: runner-changes
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          run_tests=true
-          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch && ! "$BASE_SHA" =~ ^0+$ ]]; then
-            base="$BASE_SHA"
-            if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-              base=$(git merge-base "$base" HEAD)
-            fi
-            changes=$(git diff --name-only "$base" HEAD -- packages/mongodb-runner/)
-            if [[ -z "$changes" ]]; then
-              run_tests=false
-            fi
-          fi
-          echo "run=$run_tests" >> "$GITHUB_OUTPUT"
-          echo "Run mongodb-runner tests: $run_tests"
-        shell: bash
-
-      - name: Install Deps Ubuntu
-        if: ${{ runner.os == 'Linux' && (matrix.group != 'mongodb-runner' || steps.runner-changes.outputs.run == 'true') }}
-        run: sudo apt-get -y update && sudo apt-get -y install libkrb5-dev libsecret-1-dev net-tools libstdc++6 gnome-keyring
-
       - name: Install npm
-        if: ${{ matrix.group != 'mongodb-runner' || steps.runner-changes.outputs.run == 'true' }}
         run: npm install -g npm@11.16.0
 
       - name: Use python@3.11
-        if: ${{ matrix.group != 'mongodb-runner' || steps.runner-changes.outputs.run == 'true' }}
         # Default Python (3.12) doesn't have support for distutils
         # https://github.com/nodejs/node-gyp/issues/2869
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -103,7 +98,6 @@ jobs:
           python-version: "3.11"
 
       - name: Install Dependencies
-        if: ${{ matrix.group != 'mongodb-runner' || steps.runner-changes.outputs.run == 'true' }}
         run: |
           # Dependencies are included when installing as npm workspaces will
           # hoist every package in the repo and it's important that the
@@ -119,18 +113,16 @@ jobs:
 
       # Electron >= 42 no longer downloads its binary on postinstall
       - name: Download Electron binary
-        if: ${{ matrix.group != 'mongodb-runner' || steps.runner-changes.outputs.run == 'true' }}
         run: npx install-electron --no
         shell: bash
 
       - name: Configure Electron sandbox
-        if: ${{ runner.os == 'Linux' && (matrix.group != 'mongodb-runner' || steps.runner-changes.outputs.run == 'true') }}
+        if: ${{ runner.os == 'Linux' }}
         run: |
           sudo chown root:root node_modules/electron/dist/chrome-sandbox
           sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
 
       - name: Info
-        if: ${{ matrix.group != 'mongodb-runner' || steps.runner-changes.outputs.run == 'true' }}
         run: |
           LERNA_VERSION=$(npm ls lerna --json | jq -r .dependencies.lerna.version)
           echo "Packages changed since: ${SINCE_REF}"
@@ -153,40 +145,35 @@ jobs:
       # Each group has its own key so another group cannot populate an
       # incomplete cache first. Bump `v2` to force a refresh.
       - name: Compute cache week
-        if: ${{ runner.os == 'Windows' && (matrix.group != 'mongodb-runner' || steps.runner-changes.outputs.run == 'true') }}
+        if: ${{ runner.os == 'Windows' }}
         id: cache-week
         run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
         shell: bash
 
       - name: Cache MongoDB binaries
-        if: ${{ runner.os == 'Windows' && (matrix.group != 'mongodb-runner' || steps.runner-changes.outputs.run == 'true') }}
+        if: ${{ runner.os == 'Windows' }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/mongodb-binaries
           key: v2-mongodb-binaries-${{ runner.os }}-${{ matrix.group }}-${{ steps.cache-week.outputs.week }}
 
       - name: Set MongoDB binaries download dir
-        if: ${{ runner.os == 'Windows' && (matrix.group != 'mongodb-runner' || steps.runner-changes.outputs.run == 'true') }}
+        if: ${{ runner.os == 'Windows' }}
         run: echo "MONGODB_RUNNER_DOWNLOAD_DIR=${RUNNER_TEMP}/mongodb-binaries" >> $GITHUB_ENV
         shell: bash
 
       - name: Run Tests
-        if: ${{ matrix.group != 'mongodb-runner' || steps.runner-changes.outputs.run == 'true' }}
         timeout-minutes: 35
         run: |
-          if [[ "${{ matrix.group }}" == mongodb-runner ]]; then
-            scopes="--scope @mongodb-js/mongodb-runner"
-          else
-            scopes=$(node .github/scripts/compute-test-group.mjs "${{ matrix.group }}" "${TOTAL_GROUPS}")
-          fi
-          echo "Testing group ${{ matrix.group }}/${TOTAL_GROUPS} with: ${scopes}"
+          scopes=$(node .github/scripts/compute-test-group.mjs "${{ matrix.group }}")
+          echo "Testing group ${{ matrix.group }} with: ${scopes}"
           npm run test-ci -- --stream ${scopes}
         shell: bash
 
       # Each group uploads coverage for the packages it tested; the parallel
       # build is finalized once by the separate coverage-finalize job below.
       - name: Report Coverage
-        if: ${{ runner.os == 'Linux' && (matrix.group != 'mongodb-runner' || steps.runner-changes.outputs.run == 'true') }}
+        if: ${{ runner.os == 'Linux' }}
         run: |
           curl -L https://coveralls.io/coveralls-linux.tar.gz | tar -xz -C /usr/local/bin
           coverage_reports=(packages/*/coverage/lcov.info)
