@@ -2,7 +2,8 @@
 // Prints the `lerna run` filter flags (`--scope <name> ...`) for the packages
 // that belong to a given test group. Packages are distributed round-robin over
 // the groups after sorting by name, so the assignment is stable across runs and
-// every package with a `test-ci` script lands in exactly one group.
+// every package with a `test-ci` script lands in exactly one group, except
+// mongodb-runner, which has its own conditional CI group.
 //
 // Usage: node compute-test-group.mjs <groupIndex> <totalGroups>
 //   groupIndex is 1-based.
@@ -49,7 +50,12 @@ const testablePackages = packageDirs
   .map((dir) => path.join(dir, 'package.json'))
   .filter((manifestPath) => existsSync(manifestPath))
   .map((manifestPath) => JSON.parse(readFileSync(manifestPath, 'utf8')))
-  .filter((manifest) => manifest.scripts && manifest.scripts['test-ci'])
+  .filter(
+    (manifest) =>
+      manifest.scripts &&
+      manifest.scripts['test-ci'] &&
+      manifest.name !== '@mongodb-js/mongodb-runner',
+  )
   .map((manifest) => manifest.name)
   .sort();
 
