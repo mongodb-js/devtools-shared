@@ -13,7 +13,7 @@
     "email": "compass@mongodb.com"
   },
   "homepage": "https://github.com/mongodb-js/devtools-shared",
-  "version": "1.0.24",
+  "version": "1.0.25",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mongodb-js/devtools-shared.git"
@@ -70,10 +70,10 @@
     "format-generated-files": "npm run postgenerate-schema && npm run postgenerate-tests && npm run postgenerate-driver-schema"
   },
   "devDependencies": {
-    "@mongodb-js/eslint-config-devtools": "^0.11.16",
-    "@mongodb-js/mongodb-schema": "^12.8.24",
+    "@mongodb-js/eslint-config-devtools": "^0.11.17",
+    "@mongodb-js/mongodb-schema": "^12.8.25",
     "@mongodb-js/prettier-config-devtools": "^1.0.7",
-    "@mongodb-js/shell-bson-parser": "^2.2.5",
+    "@mongodb-js/shell-bson-parser": "^2.2.6",
     "@mongodb-js/tsconfig-devtools": "^1.1.6",
     "@types/chai": "^4.2.21",
     "@types/js-yaml": "^4.0.9",
