@@ -3,7 +3,7 @@
 //
 //   node compute-test-group.mjs matrix
 //     Prints the `group` matrix as JSON, e.g. {"group":[1,2,3,4,"mongodb-runner"]}.
-//     Special groups are only included when files under their `paths` changed
+//     Special groups are only included when files under their `dir` changed
 //     (or on manual runs / unknown base). Reads GITHUB_EVENT_NAME and BASE_SHA.
 //
 //   node compute-test-group.mjs <group>
@@ -17,15 +17,15 @@
 import { execFileSync } from 'child_process';
 import { readFileSync, readdirSync, existsSync } from 'fs';
 import path from 'path';
-import { fileURLToPath, pathToFileURL } from 'url';
+import { fileURLToPath } from 'url';
 
 const TOTAL_GROUPS = 4;
 
 // To give a slow or special package its own CI group, add an entry here.
 const specialGroups = {
   'mongodb-runner': {
-    packages: ['@mongodb-js/mongodb-runner'],
-    paths: ['packages/mongodb-runner/'],
+    pkg: '@mongodb-js/mongodb-runner',
+    dir: 'packages/mongodb-runner/',
   },
 };
 
@@ -36,7 +36,7 @@ const repoRoot = path.resolve(fileURLToPath(import.meta.url), '../../..');
 const workspaceGlobs = ['packages', 'configs'];
 const explicitDirs = ['scripts'];
 
-function testablePackages() {
+export function testablePackages() {
   const packageDirs = [
     ...workspaceGlobs.flatMap((glob) => {
       const base = path.join(repoRoot, glob);
@@ -59,7 +59,7 @@ export function scopesForGroup(group) {
   const special = specialGroups[group];
   let names;
   if (special) {
-    names = special.packages;
+    names = [special.pkg];
   } else {
     const groupIndex = Number.parseInt(group, 10);
     if (
@@ -71,9 +71,7 @@ export function scopesForGroup(group) {
         `Invalid group: ${group} (expected 1..${TOTAL_GROUPS} or one of ${Object.keys(specialGroups).join(', ')})`,
       );
     }
-    const claimed = new Set(
-      Object.values(specialGroups).flatMap((s) => s.packages),
-    );
+    const claimed = new Set(Object.values(specialGroups).map((s) => s.pkg));
     names = testablePackages()
       .filter((name) => !claimed.has(name))
       .sort()
@@ -90,10 +88,10 @@ export function scopesForGroup(group) {
 // changedFiles === null means "unknown, run everything".
 export function buildMatrix(changedFiles) {
   const group = Array.from({ length: TOTAL_GROUPS }, (_, i) => i + 1);
-  for (const [name, { paths }] of Object.entries(specialGroups)) {
+  for (const [name, { dir }] of Object.entries(specialGroups)) {
     if (
       changedFiles === null ||
-      changedFiles.some((file) => paths.some((p) => file.startsWith(p)))
+      changedFiles.some((file) => file.startsWith(dir))
     ) {
       group.push(name);
     }
@@ -111,10 +109,7 @@ function changedFilesFromEnv() {
   return git('diff', '--name-only', from, 'HEAD').split('\n').filter(Boolean);
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(process.argv[1]).href
-) {
+if (import.meta.main) {
   const arg = process.argv[2];
   process.stdout.write(
     arg === 'matrix'
