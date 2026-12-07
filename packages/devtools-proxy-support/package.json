@@ -69,12 +69,12 @@
     "debug": "^4.4.0",
     "http-proxy-agent": "^9.1.0",
     "https-proxy-agent": "^9.1.0",
-    "lru-cache": "^11.5.3",
+    "lru-cache": "^11.5.4",
     "node-fetch": "^3.3.2",
     "pac-proxy-agent": "^9.1.1",
     "socks-proxy-agent": "^10.1.0",
     "ssh2": "^1.17.0",
-    "system-ca": "^3.0.0"
+    "system-ca": "^3.0.1"
   },
   "devDependencies": {
     "@mongodb-js/eslint-config-devtools": "^0.11.16",
