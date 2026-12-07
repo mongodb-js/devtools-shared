@@ -1,6 +1,6 @@
 {
   "name": "@mongodb-js/eslint-config-devtools",
-  "version": "0.11.17",
+  "version": "0.12.0",
   "description": "Shared DevTools eslint configuration",
   "license": "SSPL",
   "main": "index.js",
