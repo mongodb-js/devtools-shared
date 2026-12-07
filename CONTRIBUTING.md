@@ -40,6 +40,10 @@ Packages in the monorepo are automatically published when a change is merged int
 The version of packages is calculated following conventional bumps: https://www.conventionalcommits.org/en/v1.0.0/
 See https://github.com/mongodb-js/devtools-shared/blob/main/packages/monorepo-tools/src/bump-packages.ts for details.
 
+#### Publishing a new package for the first time
+
+Packages are published to npm with [trusted publishing](https://docs.npmjs.com/trusted-publishers). If a package was never published before, trusted publishing cannot be used right away: the first publish has to be manually authorised by the team account. Before merging a new package, use the semi-automated provisioning flow in the [npm-org-package-provisioning](https://github.com/mongodb-js/npm-org-package-provisioning) repo (see its [setup-new-package workflow](https://github.com/mongodb-js/npm-org-package-provisioning/blob/main/.github/workflows/setup-new-package.yaml) and follow the instructions there). Otherwise the publish job will fail on the first release.
+
 ### Add / Update / Remove Dependencies in Packages
 
 To add, remove, or update a dependency in any workspace you can use the usual `npm install` with a `--workspace` argument added, e.g. to add `react-aria` dependency to compass-aggregations and compass-query-bar plugins you can run `npm install --save react-aria --workspace @mongodb-js/compass-aggregations --workspace @mongodb-js/compass-query-bar`.
