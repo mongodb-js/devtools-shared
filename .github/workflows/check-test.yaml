@@ -164,6 +164,9 @@ jobs:
 
       - name: Run Tests
         timeout-minutes: 35
+        env:
+          # Nx otherwise buffers each task's output in GitHub Actions.
+          NX_STREAM_OUTPUT: "true"
         run: |
           scopes=$(node .github/scripts/compute-test-group.mjs "${{ matrix.group }}")
           echo "Testing group ${{ matrix.group }} with: ${scopes}"
