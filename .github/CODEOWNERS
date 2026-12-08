@@ -1,1 +1,5 @@
 *          @mongodb-js/mongosh-developers @mongodb-js/compass-developers
+
+# mongodb-runner: DevTools owns this package. Drivers tools maintainers may
+# also approve small changes that keep the public interface stable.
+/packages/mongodb-runner/ @mongodb-js/mongosh-developers @mongodb-js/compass-developers @mongodb-js/dbx-drivers-tools-maintainers
