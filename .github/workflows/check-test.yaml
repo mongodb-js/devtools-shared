@@ -17,24 +17,45 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # Decides which test groups run. Special groups (e.g. mongodb-runner) are
+  # only included when their paths changed; all the logic is in the script.
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.2
+
+      - name: Compute matrix
+        id: matrix
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: echo "matrix=$(node .github/scripts/compute-test-group.mjs matrix)" >> "$GITHUB_OUTPUT"
+
   check-and-test:
     name: Check and Test
+    needs: plan
 
     timeout-minutes: 60
 
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        # Tests are split across hosts into groups by package (see
-        # compute-test-group.mjs). When changing the group count, keep
-        # TOTAL_GROUPS below in sync with the number of list entries here.
-        group: [1, 2, 3, 4]
+        # Groups come from the `plan` job (see compute-test-group.mjs).
+        group: ${{ fromJSON(needs.plan.outputs.matrix).group }}
       fail-fast: false
 
     runs-on: ${{ matrix.os }}
-
-    env:
-      TOTAL_GROUPS: 4
 
     # Steps represent a sequence of tasks that will be executed as part of the job
     steps:
@@ -121,7 +142,8 @@ jobs:
       # '*'), not the version it resolved to, so a cache entry pins tests to
       # whichever release was current when it was written. Including the ISO
       # week in the key rotates that weekly, keeping us at most a week behind.
-      # Bump `v1` to force a refresh.
+      # Each group has its own key so another group cannot populate an
+      # incomplete cache first. Bump `v2` to force a refresh.
       - name: Compute cache week
         if: ${{ runner.os == 'Windows' }}
         id: cache-week
@@ -133,7 +155,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/mongodb-binaries
-          key: v1-mongodb-binaries-${{ runner.os }}-${{ steps.cache-week.outputs.week }}
+          key: v2-mongodb-binaries-${{ runner.os }}-${{ matrix.group }}-${{ steps.cache-week.outputs.week }}
 
       - name: Set MongoDB binaries download dir
         if: ${{ runner.os == 'Windows' }}
@@ -143,8 +165,8 @@ jobs:
       - name: Run Tests
         timeout-minutes: 35
         run: |
-          scopes=$(node .github/scripts/compute-test-group.mjs "${{ matrix.group }}" "${TOTAL_GROUPS}")
-          echo "Testing group ${{ matrix.group }}/${TOTAL_GROUPS} with: ${scopes}"
+          scopes=$(node .github/scripts/compute-test-group.mjs "${{ matrix.group }}")
+          echo "Testing group ${{ matrix.group }} with: ${scopes}"
           npm run test-ci -- --stream ${scopes}
         shell: bash
 
@@ -199,3 +221,6 @@ jobs:
 
       - name: Run Lint
         run: node .github/scripts/lint-pkg.mjs
+
+      - name: Test CI scripts
+        run: node --test .github/scripts/*.test.mjs
