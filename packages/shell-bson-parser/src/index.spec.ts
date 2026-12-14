@@ -216,6 +216,24 @@ describe('shell-bson-parser with webworker processing', function () {
 
       expect(terminateSpy.calledOnce).to.equal(true);
     });
+
+    it('rejects a request whose worker is still starting with the termination reason', async function () {
+      const reason = new Error('terminated during startup');
+      const pendingParse = api.parse('{code: "BER"}');
+      terminateWorker(reason);
+
+      const err = await pendingParse.catch((e: unknown) => e);
+      expect(err).to.equal(reason);
+    });
+
+    it('starts a working worker after terminating one that was still starting', async function () {
+      const pendingParse = api.parse('{code: "BER"}');
+      terminateWorker();
+      await pendingParse.catch(() => {});
+
+      const res = await api.parse('{city: "berlin"}');
+      expect(res).to.deep.equal({ city: 'berlin' });
+    });
   });
 
   it('strips dangerous globals and locks down Object.prototype when the real worker starts', async function () {

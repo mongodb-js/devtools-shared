@@ -23,6 +23,9 @@ export function getExecutionTimeoutMs(executionTimeoutMs?: number): number {
 
 let worker: Worker | null = null;
 let workerPromise: Promise<Worker> | null = null;
+// Aborted by terminateWorker() so that a worker whose startup is still in
+// flight is not created (and leaked) after the caller asked for termination
+let startupController: AbortController | null = null;
 let blobUrl: string | null = null;
 let nextId = 0;
 const pending = new Map<
@@ -35,7 +38,9 @@ const pending = new Map<
 >();
 
 /** Exported for tests */
-export async function getWorkerScriptUrl(): Promise<string> {
+export async function getWorkerScriptUrl(
+  signal?: AbortSignal,
+): Promise<string> {
   const override =
     typeof process !== 'undefined'
       ? process.env.TEST_WORKER_SCRIPT_URL
@@ -48,13 +53,14 @@ export async function getWorkerScriptUrl(): Promise<string> {
   if (scriptUrl.protocol === 'file:') {
     return scriptUrl.toString();
   }
-  const response = await fetch(scriptUrl);
+  const response = await fetch(scriptUrl, { signal });
   if (!response.ok) {
     throw new Error(
       `Failed to fetch shell-bson-parser worker script: ${response.status} ${response.statusText}`,
     );
   }
   const code = await response.text();
+  signal?.throwIfAborted();
   // Compass Web injects whatwg-url for bare URL references; it lacks blob APIs.
   // Use the native constructor for blob creation and revocation.
   blobUrl = globalThis.URL.createObjectURL(
@@ -71,8 +77,11 @@ function createWorker(): Promise<Worker> {
     return workerPromise;
   }
 
-  workerPromise = (async () => {
-    const scriptUrl = await getWorkerScriptUrl();
+  const controller = new AbortController();
+  startupController = controller;
+  const startup = (async () => {
+    const scriptUrl = await getWorkerScriptUrl(controller.signal);
+    controller.signal.throwIfAborted();
     const newWorker = new WebWorker(
       scriptUrl,
       typeof globalThis.Worker === 'function' ? undefined : { type: 'module' },
@@ -111,12 +120,14 @@ function createWorker(): Promise<Worker> {
     worker = newWorker;
     return newWorker;
   })();
+  workerPromise = startup;
 
-  workerPromise.catch(() => {
-    workerPromise = null;
+  startup.catch(() => {
+    // A newer startup may have begun after terminateWorker(), keep that one
+    if (workerPromise === startup) workerPromise = null;
   });
 
-  return workerPromise;
+  return startup;
 }
 
 export async function callWorker<T>(
@@ -155,6 +166,8 @@ export async function callWorker<T>(
 export function terminateWorker(
   reason: Error = new Error('Worker terminated'),
 ): void {
+  startupController?.abort(reason);
+  startupController = null;
   if (worker) worker.terminate();
   if (blobUrl) globalThis.URL.revokeObjectURL(blobUrl);
 
