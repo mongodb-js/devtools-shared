@@ -63,6 +63,33 @@ export async function getWorkerScriptUrl(): Promise<string> {
   return blobUrl;
 }
 
+// In Node.js the web-worker polyfill keeps the underlying worker_threads
+// Worker under this (undocumented) key. Browsers have no such handle.
+const NODE_WORKER = Symbol.for('worker');
+
+/**
+ * The worker is a long-lived singleton: it should only keep a Node.js process
+ * alive while it has requests in flight, not while idle.
+ */
+function setWorkerRef(target: Worker, keepAlive: boolean): void {
+  const nodeWorker = (target as unknown as Record<symbol, unknown>)[
+    NODE_WORKER
+  ];
+  // Native (browser/renderer) workers have no Node handle; returning here also
+  // keeps us off polyfilled `process` objects that lack ref/unref
+  if (!nodeWorker) return;
+  if (keepAlive) process.ref(nodeWorker);
+  else process.unref(nodeWorker);
+}
+
+function releaseRequest(id: number): void {
+  const entry = pending.get(id);
+  if (!entry) return;
+  clearTimeout(entry.executionTimer);
+  pending.delete(id);
+  if (pending.size === 0 && worker) setWorkerRef(worker, false);
+}
+
 function createWorker(): Promise<Worker> {
   if (worker) {
     return Promise.resolve(worker);
@@ -83,8 +110,7 @@ function createWorker(): Promise<Worker> {
       if (!entry) {
         return;
       }
-      clearTimeout(entry.executionTimer);
-      pending.delete(response.id);
+      releaseRequest(response.id);
       if (!response.ok) {
         entry.reject(deserializeError(response) as Error);
         return;
@@ -108,6 +134,7 @@ function createWorker(): Promise<Worker> {
     newWorker.addEventListener('error', onErrorHandler);
     newWorker.addEventListener('messageerror', onMessageErrorHandler);
 
+    setWorkerRef(newWorker, false);
     worker = newWorker;
     return newWorker;
   })();
@@ -136,8 +163,11 @@ export async function callWorker<T>(
         new Error(`Worker execution timed out after ${executionTimeoutMs}ms`),
       );
     }, executionTimeoutMs);
+    // The worker keeps the process alive while busy; the timer only times out
+    if (typeof executionTimer === 'object') executionTimer.unref();
     pending.set(id, { resolve, reject, executionTimer });
   });
+  if (pending.size === 1) setWorkerRef(activeWorker, true);
   try {
     activeWorker.postMessage({
       id,
@@ -145,9 +175,8 @@ export async function callWorker<T>(
     });
   } catch (err) {
     const entry = pending.get(id);
-    if (entry) clearTimeout(entry.executionTimer);
-    pending.get(id)?.reject(err as Error);
-    pending.delete(id);
+    releaseRequest(id);
+    entry?.reject(err as Error);
   }
   return promise;
 }

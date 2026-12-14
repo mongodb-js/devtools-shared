@@ -4,6 +4,7 @@ import vm from 'vm';
 import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { Worker as NodeWorker } from 'worker_threads';
 import * as WebWorkerModule from 'web-worker';
 
 import * as api from './index.js';
@@ -215,6 +216,43 @@ describe('shell-bson-parser with webworker processing', function () {
       expect(res2).to.deep.equal({ city: 'berlin' });
 
       expect(terminateSpy.calledOnce).to.equal(true);
+    });
+  });
+
+  describe('keeping the Node.js process alive', function () {
+    let refSpy: sinon.SinonSpy;
+    let unrefSpy: sinon.SinonSpy;
+
+    beforeEach(function () {
+      terminateWorker();
+      refSpy = sinon.spy(NodeWorker.prototype, 'ref');
+      unrefSpy = sinon.spy(NodeWorker.prototype, 'unref');
+    });
+
+    afterEach(function () {
+      refSpy.restore();
+      unrefSpy.restore();
+      terminateWorker();
+    });
+
+    it('refs the worker while a request is in flight and unrefs it once idle', async function () {
+      await api.parse('{code: "BER"}');
+
+      expect(refSpy).to.have.been.calledOnce;
+      // Once when the idle worker is created, once when the request settles
+      expect(unrefSpy).to.have.been.calledTwice;
+      expect(unrefSpy.lastCall.calledAfter(refSpy.lastCall)).to.equal(true);
+    });
+
+    it('keeps the worker refed until the last concurrent request settles', async function () {
+      await Promise.all([
+        api.parse('{code: "BER"}'),
+        api.parse('{city: "berlin"}'),
+      ]);
+
+      expect(refSpy).to.have.been.calledOnce;
+      expect(unrefSpy).to.have.been.calledTwice;
+      expect(unrefSpy.lastCall.calledAfter(refSpy.lastCall)).to.equal(true);
     });
   });
 
