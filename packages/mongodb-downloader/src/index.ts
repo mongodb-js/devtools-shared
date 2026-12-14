@@ -20,6 +20,11 @@ const debug = createDebug('mongodb-downloader');
 
 const BYTES_PER_MB = 1024 * 1024;
 
+/** Abort a download if no response/data is received for this long. */
+const STALL_TIMEOUT_MS = 60_000;
+/** How many times a failed or stalled download is attempted in total. */
+const MAX_DOWNLOAD_ATTEMPTS = 3;
+
 type DownloadStream = {
   body: Readable;
   totalBytes: number | null;
@@ -155,12 +160,28 @@ export class MongoDBDownloader {
           const { url } = artifactInfo;
           debug(`Downloading ${url} into ${downloadTarget}...`);
 
-          await this.downloadAndExtract({
-            url,
-            downloadTarget,
-            isCryptLibrary,
-            bindir,
-          });
+          // Retry inside the lock: a stalled attempt is aborted by the stall
+          // timeout, so the lock is never held indefinitely.
+          for (let attempt = 1; ; attempt++) {
+            try {
+              await this.downloadAndExtract({
+                url,
+                downloadTarget,
+                isCryptLibrary,
+                bindir,
+              });
+              break;
+            } catch (err) {
+              if (attempt >= MAX_DOWNLOAD_ATTEMPTS) throw err;
+              debug(
+                `Download attempt ${attempt}/${MAX_DOWNLOAD_ATTEMPTS} failed, retrying`,
+                err,
+              );
+              // Discard partial extraction before trying again
+              await fs.rm(downloadTarget, { recursive: true, force: true });
+              await fs.mkdir(downloadTarget, { recursive: true });
+            }
+          }
           await fs.writeFile(artifactInfoFile, JSON.stringify(artifactInfo));
           debug(`Download complete`, bindir);
           return { ...artifactInfo, downloadedBinDir: bindir };
@@ -189,8 +210,24 @@ export class MongoDBDownloader {
     debug(`Download started`, { url, totalMB });
     let downloadedBytes = 0;
     let lastProgressLog = Date.now();
+    // Destroy the stream if no data arrives for STALL_TIMEOUT_MS
+    let stallTimer: NodeJS.Timeout | undefined;
+    const resetStallTimer = () => {
+      clearTimeout(stallTimer);
+      stallTimer = setTimeout(() => {
+        body.destroy(
+          new Error(
+            `Download of ${url} stalled: no data received for ${
+              STALL_TIMEOUT_MS / 1000
+            }s`,
+          ),
+        );
+      }, STALL_TIMEOUT_MS);
+    };
+    resetStallTimer();
     const progress = new Transform({
       transform(chunk: Buffer, _encoding, callback) {
+        resetStallTimer();
         downloadedBytes += chunk.length;
         if (Date.now() - lastProgressLog >= 3000) {
           lastProgressLog = Date.now();
@@ -202,24 +239,27 @@ export class MongoDBDownloader {
         callback(null, chunk);
       },
     });
-    if (/\.tgz$|\.tar(\.[^.]+)?$/.exec(url)) {
-      // the server's tarballs can contain hard links, which the (unmaintained?)
-      // `download` package is unable to handle (https://github.com/kevva/decompress/issues/93)
+    const isTarball = /\.tgz$|\.tar(\.[^.]+)?$/.exec(url);
+    const filename = path.join(
+      downloadTarget,
+      path.basename(new URL(url).pathname),
+    );
+    try {
       await promisify(pipeline)(
         body,
         progress,
-        tar.x({ cwd: downloadTarget, strip: isCryptLibrary ? 0 : 1 }),
+        // the server's tarballs can contain hard links, which the (unmaintained?)
+        // `download` package is unable to handle (https://github.com/kevva/decompress/issues/93)
+        isTarball
+          ? tar.x({ cwd: downloadTarget, strip: isCryptLibrary ? 0 : 1 })
+          : createWriteStream(filename, {
+              highWaterMark: MongoDBDownloader.HWM,
+            }),
       );
-    } else {
-      const filename = path.join(
-        downloadTarget,
-        path.basename(new URL(url).pathname),
-      );
-      await promisify(pipeline)(
-        body,
-        progress,
-        createWriteStream(filename, { highWaterMark: MongoDBDownloader.HWM }),
-      );
+    } finally {
+      clearTimeout(stallTimer);
+    }
+    if (!isTarball) {
       debug(`Written file ${url} to ${filename}, extracting...`);
       await decompress(filename, downloadTarget, {
         strip: isCryptLibrary ? 0 : 1,
@@ -257,9 +297,28 @@ export class MongoDBDownloader {
   }
 
   private async openHttpDownloadStream(url: string): Promise<DownloadStream> {
-    const response = await fetch(url, {
-      highWaterMark: MongoDBDownloader.HWM,
-    } as Parameters<typeof fetch>[1]);
+    // Time out waiting for the response headers; body stalls are handled by
+    // the watchdog in downloadAndExtract.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), STALL_TIMEOUT_MS);
+    let response: Awaited<ReturnType<typeof fetch>>;
+    try {
+      response = await fetch(url, {
+        highWaterMark: MongoDBDownloader.HWM,
+        signal: controller.signal,
+      } as Parameters<typeof fetch>[1]);
+    } catch (err) {
+      if (controller.signal.aborted) {
+        throw new Error(
+          `Failed to download ${url}: no response within ${
+            STALL_TIMEOUT_MS / 1000
+          }s`,
+        );
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
     if (!response.ok) {
       throw new Error(
         `Failed to download ${url}: ${response.status} ${response.statusText}`,
