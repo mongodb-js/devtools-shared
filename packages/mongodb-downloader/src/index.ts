@@ -15,13 +15,11 @@ import type {
 } from '@mongodb-js/mongodb-artifact-url';
 import createDebug from 'debug';
 import { withLock } from './with-lock';
+import { extractZip } from './extract-zip';
 
 const debug = createDebug('mongodb-downloader');
 
 const BYTES_PER_MB = 1024 * 1024;
-
-/** How many times extracting a downloaded archive is attempted in total. */
-const MAX_EXTRACT_ATTEMPTS = 3;
 
 type DownloadStream = {
   body: Readable;
@@ -224,33 +222,21 @@ export class MongoDBDownloader {
         createWriteStream(filename, { highWaterMark: MongoDBDownloader.HWM }),
       );
       debug(`Written file ${url} to ${filename}, extracting...`);
-      // Unpacking (not downloading) is what fails in practice, e.g. on Windows
-      // CI where the ~1GB zip is extracted. Retry only this step, reusing the
-      // already-downloaded archive instead of downloading again.
-      for (let attempt = 1; ; attempt++) {
-        try {
-          await decompress(filename, downloadTarget, {
-            strip: isCryptLibrary ? 0 : 1,
-            filter: (file) => path.extname(file.path) !== '.pdb', // Windows .pdb files are huge and useless
-          });
-          break;
-        } catch (err) {
-          if (attempt >= MAX_EXTRACT_ATTEMPTS) throw err;
-          debug(
-            `Extraction attempt ${attempt}/${MAX_EXTRACT_ATTEMPTS} failed, retrying`,
-            err,
-          );
-          // Discard partial extraction, but keep the downloaded archive
-          for (const entry of await fs.readdir(downloadTarget)) {
-            if (path.join(downloadTarget, entry) !== filename) {
-              await fs.rm(path.join(downloadTarget, entry), {
-                recursive: true,
-                force: true,
-              });
-            }
-          }
-        }
+      const strip = isCryptLibrary ? 0 : 1;
+      if (path.extname(filename).toLowerCase() === '.zip') {
+        // Stream entries to disk; decompress() would hold the whole archive
+        // and every inflated entry (including .pdb files) in memory.
+        await extractZip(filename, downloadTarget, {
+          strip,
+          filter: (entryPath) => path.extname(entryPath) !== '.pdb', // Windows .pdb files are huge and useless
+        });
+      } else {
+        await decompress(filename, downloadTarget, {
+          strip,
+          filter: (file) => path.extname(file.path) !== '.pdb',
+        });
       }
+      debug(`Extracted ${filename}`);
     }
 
     try {
