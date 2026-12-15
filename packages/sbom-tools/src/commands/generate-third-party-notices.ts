@@ -95,7 +95,7 @@ function validatePackage(pkg: Package, config: Config) {
     (allowedLicense) => {
       const spdx = licenseSpdx(pkg);
       try {
-        return spdxSatisfies(allowedLicense, spdx);
+        return spdxSatisfies(allowedLicense, [spdx]);
       } catch (error) {
         return allowedLicense === spdx;
       }

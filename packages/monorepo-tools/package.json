@@ -10,7 +10,7 @@
     "email": "compass@mongodb.com"
   },
   "homepage": "https://github.com/mongodb-js/devtools-shared",
-  "version": "1.6.6",
+  "version": "1.6.9",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mongodb-js/devtools-shared.git"
@@ -49,8 +49,8 @@
     "reformat": "npm run prettier -- --write ."
   },
   "devDependencies": {
-    "@mongodb-js/eslint-config-devtools": "^0.11.16",
-    "@mongodb-js/mocha-config-devtools": "^3.0.1",
+    "@mongodb-js/eslint-config-devtools": "^0.12.0",
+    "@mongodb-js/mocha-config-devtools": "^3.0.2",
     "@mongodb-js/prettier-config-devtools": "^1.0.7",
     "@mongodb-js/tsconfig-devtools": "^1.1.6",
     "@types/minimist": "^1.2.5",
@@ -68,15 +68,15 @@
     "typescript": "^5.9.3"
   },
   "dependencies": {
-    "chalk": "^5.6.2",
-    "find-up": "^4.1.0",
+    "chalk": "^6.0.1",
+    "find-up": "^8.0.0",
     "git-log-parser": "^1.2.1",
     "glob": "^14.0.2",
     "minimist": "^1.2.8",
-    "ora": "^5.4.0",
-    "pacote": "^21.5.1",
+    "ora": "^10.0.0",
+    "pacote": "^22.0.1",
     "pkg-up": "^5.0.0",
-    "semver": "^7.8.5",
+    "semver": "^7.8.6",
     "toposort": "^2.0.2"
   },
   "publishConfig": {

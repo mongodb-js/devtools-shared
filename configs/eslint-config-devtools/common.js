@@ -107,7 +107,7 @@ const jsxOverrides = {
 };
 
 const tsOverrides = {
-  files: ['**/*.ts'],
+  files: ['**/*.ts', '**/*.mts'],
   ...tsParserOptions,
   extends: [...tsConfigurations],
   rules: { ...tsRules },
@@ -130,6 +130,8 @@ const testOverrides = {
     '**/*.test.js',
     '**/*.test.tsx',
     '**/*.test.ts',
+    '**/*.spec.mts',
+    '**/*.test.mts',
   ],
   env: { mocha: true },
   extends: [...testConfigurations],

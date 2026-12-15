@@ -13,7 +13,7 @@
     "email": "compass@mongodb.com"
   },
   "homepage": "https://github.com/mongodb-js/devtools-shared",
-  "version": "0.7.32",
+  "version": "0.7.35",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mongodb-js/devtools-shared.git"
@@ -65,26 +65,26 @@
   },
   "dependencies": {
     "@mongodb-js/socksv5": "^0.0.11",
-    "agent-base": "^7.1.1",
+    "agent-base": "^9.0.0",
     "debug": "^4.4.0",
-    "http-proxy-agent": "^7.0.2",
-    "https-proxy-agent": "^7.0.5",
-    "lru-cache": "^11.5.3",
+    "http-proxy-agent": "^9.1.0",
+    "https-proxy-agent": "^9.1.0",
+    "lru-cache": "^11.5.4",
     "node-fetch": "^3.3.2",
-    "pac-proxy-agent": "^7.0.2",
-    "socks-proxy-agent": "^8.0.4",
+    "pac-proxy-agent": "^9.1.1",
+    "socks-proxy-agent": "^10.1.0",
     "ssh2": "^1.17.0",
-    "system-ca": "^3.0.0"
+    "system-ca": "^3.0.1"
   },
   "devDependencies": {
-    "@mongodb-js/eslint-config-devtools": "^0.11.16",
-    "@mongodb-js/mocha-config-devtools": "^3.0.1",
+    "@mongodb-js/eslint-config-devtools": "^0.12.0",
+    "@mongodb-js/mocha-config-devtools": "^3.0.2",
     "@mongodb-js/prettier-config-devtools": "^1.0.7",
     "@mongodb-js/tsconfig-devtools": "^1.1.6",
     "@types/chai": "^4.2.21",
     "@types/mocha": "^9.1.1",
     "@types/node": "^26.6.6",
-    "chai": "^4.5.0",
+    "chai": "^6.3.0",
     "depcheck": "^1.4.7",
     "duplexpair": "^1.0.2",
     "electron": "^45.2.1",

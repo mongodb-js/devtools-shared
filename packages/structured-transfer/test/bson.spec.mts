@@ -1,10 +1,37 @@
 import * as bson from 'bson';
 import { expect } from 'chai';
 
-import { trackBSON, untrackBSON } from './structured-clone-bson.js';
+import { BSONReplacer, reviveBSON } from '../dist/bson.mjs';
+import { messagify } from '../dist/messagify.mjs';
+
+function track<T>(data: T) {
+  const replacer = new BSONReplacer();
+  messagify(data, [replacer]);
+  return { data, bsonTypes: replacer.bsonValues };
+}
 
 function roundTrip<T>(value: T): T {
-  return untrackBSON(structuredClone(trackBSON(value)));
+  const { data, bsonTypes } = structuredClone(track(value));
+  reviveBSON(bsonTypes);
+  return data;
+}
+
+async function postThroughChannel<T>(value: T): Promise<T> {
+  const { port1, port2 } = new MessageChannel();
+  try {
+    const received = new Promise<MessageEvent>((resolve) => {
+      port2.addEventListener('message', resolve, { once: true });
+    });
+    port2.start();
+    port1.postMessage(track(value));
+    const { data } = await received;
+    const message = data as ReturnType<typeof track<T>>;
+    reviveBSON(message.bsonTypes);
+    return message.data;
+  } finally {
+    port1.close();
+    port2.close();
+  }
 }
 
 const bsonValues: [string, unknown][] = [
@@ -30,17 +57,17 @@ const bsonValues: [string, unknown][] = [
   ['MinKey', new bson.MinKey()],
 ];
 
-describe('structured-clone-bson', function () {
+describe('BSON', function () {
   describe('round-trip', function () {
     for (const [title, value] of bsonValues) {
-      it(`round-trips ${title}`, function () {
+      it(`round-trip ${title}`, function () {
         const result = roundTrip(value);
         expect(result).to.be.instanceOf((value as object).constructor);
         expect(result).to.deep.equal(value);
       });
     }
 
-    it('round-trips plain JS values untouched', function () {
+    it('round-trip plain JS values untouched', function () {
       const value = {
         d: new Date(0),
         r: /a/g,
@@ -56,7 +83,7 @@ describe('structured-clone-bson', function () {
       expect(roundTrip(value)).to.deep.equal(value);
     });
 
-    it('round-trips BSON nested in arrays, objects and Map', function () {
+    it('round-trip BSON nested in arrays, objects and Map', function () {
       const oid = new bson.ObjectId();
       const value = {
         arr: [oid, { deep: [bson.Long.fromNumber(1)] }],
@@ -67,21 +94,23 @@ describe('structured-clone-bson', function () {
       expect(result.map.get('k')).to.be.instanceOf(bson.ObjectId);
     });
 
-    it('keeps `__proto__` and `constructor` as own keys', function () {
-      const value = JSON.parse('{"__proto__": {"x": 1}, "constructor": 1}');
+    it('keep `__proto__` and `constructor` as own keys', function () {
+      const value = JSON.parse(
+        '{"__proto__": {"x": 1}, "constructor": 1}',
+      ) as object;
       const result = roundTrip(value);
       expect(Object.keys(result)).to.deep.equal(['__proto__', 'constructor']);
       expect(Object.getPrototypeOf(result)).to.equal(Object.prototype);
     });
 
-    it('restores a plain Binary with sub_type 4 as Binary, not UUID', function () {
+    it('restore a plain Binary with sub_type 4 as Binary, not UUID', function () {
       const bin = new bson.Binary(Buffer.alloc(16, 7), 4);
       const result = roundTrip({ b: bin }) as { b: bson.Binary };
       expect(result.b).to.be.instanceOf(bson.Binary);
       expect(result.b).not.to.be.instanceOf(bson.UUID);
     });
 
-    it('handles a Code value with no scope at all', function () {
+    it('handle a Code value with no scope at all', function () {
       const code = new bson.Code('function () {}');
       // bson's own `Code` constructor defaults `scope` to `null`, not
       // `undefined`, when none is given.
@@ -91,7 +120,7 @@ describe('structured-clone-bson', function () {
       expect(result.c.scope).to.equal(null);
     });
 
-    it('handles a DBRef with no fields at all', function () {
+    it('handle a DBRef with no fields at all', function () {
       const ref = new bson.DBRef('coll', new bson.ObjectId());
       // bson's own `DBRef` constructor defaults `fields` to `{}`, not
       // `undefined`, when none is given.
@@ -101,7 +130,7 @@ describe('structured-clone-bson', function () {
       expect(result.ref.fields).to.deep.equal({});
     });
 
-    it('restores DBRef, including the ObjectId oid and a nested ObjectId in fields', function () {
+    it('restore DBRef, including the ObjectId oid and a nested ObjectId in fields', function () {
       const oid = new bson.ObjectId();
       const fieldsId = new bson.ObjectId();
       const ref = new bson.DBRef('coll', oid, 'db', { extra: fieldsId });
@@ -118,7 +147,7 @@ describe('structured-clone-bson', function () {
       ).to.equal(fieldsId.toHexString());
     });
 
-    it('restores BSON values nested many levels deep across mixed arrays/objects', function () {
+    it('restore BSON values nested many levels deep across mixed arrays/objects', function () {
       const id = new bson.ObjectId();
       const input = {
         a: [{ b: { c: [1, 2, { d: { e: [id] } }] } }],
@@ -130,7 +159,7 @@ describe('structured-clone-bson', function () {
       expect(found.d.e[0].toHexString()).to.equal(id.toHexString());
     });
 
-    it('restores BSON values found inside a Map, as both key and value', function () {
+    it('restore BSON values found inside a Map, as both key and value', function () {
       const keyId = new bson.ObjectId();
       const valueId = new bson.ObjectId();
       const input = { m: new Map([[keyId, valueId]]) };
@@ -147,7 +176,7 @@ describe('structured-clone-bson', function () {
       expect(v.toHexString()).to.equal(valueId.toHexString());
     });
 
-    it('restores BSON values found inside a Set', function () {
+    it('restore BSON values found inside a Set', function () {
       const id = new bson.ObjectId();
       const input = { s: new Set([id, 'plain-value']) };
 
@@ -162,7 +191,7 @@ describe('structured-clone-bson', function () {
       expect(values).to.include('plain-value');
     });
 
-    it('restores BSON values nested inside a Map value that is itself an array/object', function () {
+    it('restore BSON values nested inside a Map value that is itself an array/object', function () {
       const id = new bson.ObjectId();
       const input = { m: new Map([['key', { nested: [id] }]]) };
 
@@ -174,7 +203,7 @@ describe('structured-clone-bson', function () {
       expect(nested?.nested[0].toHexString()).to.equal(id.toHexString());
     });
 
-    it('restores BSON values nested levels, each with a different BSON type', function () {
+    it('restore BSON values nested levels, each with a different BSON type', function () {
       const objectId = new bson.ObjectId();
       const dbRefOid = new bson.ObjectId();
       const long = bson.Long.fromNumber(42);
@@ -222,13 +251,13 @@ describe('structured-clone-bson', function () {
       );
     });
 
-    it('leaves a raw Buffer/Uint8Array completely untouched', function () {
+    it('leave a raw Buffer/Uint8Array completely untouched', function () {
       const buf = Buffer.from([1, 2, 3]);
       const result = roundTrip({ buf }) as { buf: Uint8Array };
       expect(Buffer.from(result.buf).equals(buf)).to.equal(true);
     });
 
-    it('preserves shared-reference identity for a BSON value reachable via two paths', function () {
+    it('preserve shared-reference identity for a BSON value reachable via two paths', function () {
       const id = new bson.ObjectId();
       const input = { a: id, b: id };
       const result = roundTrip(input) as { a: bson.ObjectId; b: bson.ObjectId };
@@ -236,7 +265,7 @@ describe('structured-clone-bson', function () {
       expect(result.a).to.equal(result.b);
     });
 
-    it('does not hang on a circular reference and preserves the cycle', function () {
+    it('do not hang on a circular reference and preserves the cycle', function () {
       const id = new bson.ObjectId();
       const input: { id: bson.ObjectId; self?: unknown } = Object.assign(
         Object.create(null),
@@ -250,47 +279,61 @@ describe('structured-clone-bson', function () {
     });
   });
 
-  describe('trackBSON', function () {
-    it('collects BSON values into a Map keyed by the instance', function () {
+  describe('through a MessageChannel', function () {
+    for (const [title, value] of bsonValues) {
+      it(`restore ${title}`, async function () {
+        const result = await postThroughChannel({ value });
+        expect(result.value).to.be.instanceOf((value as object).constructor);
+        expect(result.value).to.deep.equal(value);
+      });
+    }
+
+    it('restore a BSON value sent as the whole message', async function () {
       const id = new bson.ObjectId();
-      const { bsonTypes } = trackBSON({ _id: id, a: 1 });
+      const result = await postThroughChannel(id);
+      expect(result).to.be.instanceOf(bson.ObjectId);
+      expect(result.toHexString()).to.equal(id.toHexString());
+    });
+  });
+
+  describe('BSONReplacer', function () {
+    it('collect BSON values into a Map keyed by the instance', function () {
+      const id = new bson.ObjectId();
+      const { bsonTypes } = track({ _id: id, a: 1 });
       expect(bsonTypes.size).to.equal(1);
       expect(bsonTypes.get(id)).to.equal('ObjectId');
     });
 
-    it('does not collect non-BSON values', function () {
-      const { bsonTypes } = trackBSON({ a: 1, b: [1, 2, 3] });
+    it('do not collect non-BSON values', function () {
+      const { bsonTypes } = track({ a: 1, b: [1, 2, 3] });
       expect(bsonTypes.size).to.equal(0);
     });
 
-    it('records UUID sub_type 4 as UUID, not Binary', function () {
+    it('record UUID sub_type 4 as UUID, not Binary', function () {
       const uuid = new bson.UUID();
-      const { bsonTypes } = trackBSON({ u: uuid });
+      const { bsonTypes } = track({ u: uuid });
       expect(bsonTypes.get(uuid)).to.equal('UUID');
     });
 
-    it('records plain Binary with sub_type 4 as Binary', function () {
+    it('record plain Binary with sub_type 4 as Binary', function () {
       const bin = new bson.Binary(Buffer.alloc(16), 4);
-      const { bsonTypes } = trackBSON({ b: bin });
+      const { bsonTypes } = track({ b: bin });
       expect(bsonTypes.get(bin)).to.equal('Binary');
     });
 
-    it('collects shared references only once', function () {
+    it('collect shared references only once', function () {
       const id = new bson.ObjectId();
-      const { bsonTypes } = trackBSON({ a: id, b: id });
+      const { bsonTypes } = track({ a: id, b: id });
       expect(bsonTypes.size).to.equal(1);
     });
   });
 
-  describe('untrackBSON', function () {
-    it('throws on unknown serialized types', function () {
+  describe('reviveBSON', function () {
+    it('throw on an unknown BSON type', function () {
       const obj = {};
-      expect(() =>
-        untrackBSON({
-          data: obj,
-          bsonTypes: new Map([[obj, 'Nope']]),
-        }),
-      ).to.throw(/unknown BSON type/);
+      expect(() => reviveBSON(new Map([[obj, 'Nope']]))).to.throw(
+        'Cannot revive unknown BSON type: Nope',
+      );
     });
   });
 });

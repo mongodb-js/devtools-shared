@@ -416,7 +416,9 @@ export const PARSE_TEST_CASES: ParseTestCase[] = [
   ...(
     [
       [
-        '{ dayOfYear: Math.round((new Date(1578974885017).setHours(23) - new Date(new Date(1578974885017).getYear()+1900, 0, 1, 0, 0, 0))/1000/60/60/24)}',
+        // Built from local components (not an epoch) so the local calendar
+        // day is Jan 14 in every timezone; setHours/getYear are local-time.
+        '{ dayOfYear: Math.round((new Date(2020, 0, 14, 4, 48, 5).setHours(23) - new Date(new Date(2020, 0, 14, 4, 48, 5).getYear()+1900, 0, 1, 0, 0, 0))/1000/60/60/24)}',
         { dayOfYear: 14 },
       ],
       [

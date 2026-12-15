@@ -1,6 +1,7 @@
 import * as WebWorkerModule from 'web-worker';
 const WebWorker = (WebWorkerModule as unknown as { default: typeof Worker })
   .default;
+import { deserializeError } from '@mongodb-js/structured-transfer';
 import { trackBSON, untrackBSON } from './structured-clone-bson.js';
 import type { WorkerResponse } from './worker-types.js';
 
@@ -22,6 +23,9 @@ export function getExecutionTimeoutMs(executionTimeoutMs?: number): number {
 
 let worker: Worker | null = null;
 let workerPromise: Promise<Worker> | null = null;
+// Aborted by terminateWorker() so that a worker whose startup is still in
+// flight is not created (and leaked) after the caller asked for termination
+let startupController: AbortController | null = null;
 let blobUrl: string | null = null;
 let nextId = 0;
 const pending = new Map<
@@ -34,7 +38,9 @@ const pending = new Map<
 >();
 
 /** Exported for tests */
-export async function getWorkerScriptUrl(): Promise<string> {
+export async function getWorkerScriptUrl(
+  signal?: AbortSignal,
+): Promise<string> {
   const override =
     typeof process !== 'undefined'
       ? process.env.TEST_WORKER_SCRIPT_URL
@@ -47,19 +53,47 @@ export async function getWorkerScriptUrl(): Promise<string> {
   if (scriptUrl.protocol === 'file:') {
     return scriptUrl.toString();
   }
-  const response = await fetch(scriptUrl);
+  const response = await fetch(scriptUrl, { signal });
   if (!response.ok) {
     throw new Error(
       `Failed to fetch shell-bson-parser worker script: ${response.status} ${response.statusText}`,
     );
   }
   const code = await response.text();
+  signal?.throwIfAborted();
   // Compass Web injects whatwg-url for bare URL references; it lacks blob APIs.
   // Use the native constructor for blob creation and revocation.
   blobUrl = globalThis.URL.createObjectURL(
     new Blob([code], { type: 'text/javascript' }),
   );
   return blobUrl;
+}
+
+// In Node.js the web-worker polyfill keeps the underlying worker_threads
+// Worker under this (undocumented) key. Browsers have no such handle.
+const NODE_WORKER = Symbol.for('worker');
+
+/**
+ * The worker is a long-lived singleton: it should only keep a Node.js process
+ * alive while it has requests in flight, not while idle.
+ */
+function setWorkerRef(target: Worker, keepAlive: boolean): void {
+  const nodeWorker = (target as unknown as Record<symbol, unknown>)[
+    NODE_WORKER
+  ];
+  // Native (browser/renderer) workers have no Node handle; returning here also
+  // keeps us off polyfilled `process` objects that lack ref/unref
+  if (!nodeWorker) return;
+  if (keepAlive) process.ref(nodeWorker);
+  else process.unref(nodeWorker);
+}
+
+function releaseRequest(id: number): void {
+  const entry = pending.get(id);
+  if (!entry) return;
+  clearTimeout(entry.executionTimer);
+  pending.delete(id);
+  if (pending.size === 0 && worker) setWorkerRef(worker, false);
 }
 
 function createWorker(): Promise<Worker> {
@@ -70,8 +104,11 @@ function createWorker(): Promise<Worker> {
     return workerPromise;
   }
 
-  workerPromise = (async () => {
-    const scriptUrl = await getWorkerScriptUrl();
+  const controller = new AbortController();
+  startupController = controller;
+  const startup = (async () => {
+    const scriptUrl = await getWorkerScriptUrl(controller.signal);
+    controller.signal.throwIfAborted();
     const newWorker = new WebWorker(
       scriptUrl,
       typeof globalThis.Worker === 'function' ? undefined : { type: 'module' },
@@ -82,15 +119,9 @@ function createWorker(): Promise<Worker> {
       if (!entry) {
         return;
       }
-      clearTimeout(entry.executionTimer);
-      pending.delete(response.id);
+      releaseRequest(response.id);
       if (!response.ok) {
-        const { error, errorProps } = response;
-        entry.reject(
-          typeof error === 'object' && error !== null
-            ? Object.assign(error, errorProps)
-            : error,
-        );
+        entry.reject(deserializeError(response) as Error);
         return;
       }
       try {
@@ -112,15 +143,18 @@ function createWorker(): Promise<Worker> {
     newWorker.addEventListener('error', onErrorHandler);
     newWorker.addEventListener('messageerror', onMessageErrorHandler);
 
+    setWorkerRef(newWorker, false);
     worker = newWorker;
     return newWorker;
   })();
+  workerPromise = startup;
 
-  workerPromise.catch(() => {
-    workerPromise = null;
+  startup.catch(() => {
+    // A newer startup may have begun after terminateWorker(), keep that one
+    if (workerPromise === startup) workerPromise = null;
   });
 
-  return workerPromise;
+  return startup;
 }
 
 export async function callWorker<T>(
@@ -140,8 +174,11 @@ export async function callWorker<T>(
         new Error(`Worker execution timed out after ${executionTimeoutMs}ms`),
       );
     }, executionTimeoutMs);
+    // The worker keeps the process alive while busy; the timer only times out
+    if (typeof executionTimer === 'object') executionTimer.unref();
     pending.set(id, { resolve, reject, executionTimer });
   });
+  if (pending.size === 1) setWorkerRef(activeWorker, true);
   try {
     activeWorker.postMessage({
       id,
@@ -149,9 +186,8 @@ export async function callWorker<T>(
     });
   } catch (err) {
     const entry = pending.get(id);
-    if (entry) clearTimeout(entry.executionTimer);
-    pending.get(id)?.reject(err as Error);
-    pending.delete(id);
+    releaseRequest(id);
+    entry?.reject(err as Error);
   }
   return promise;
 }
@@ -159,6 +195,8 @@ export async function callWorker<T>(
 export function terminateWorker(
   reason: Error = new Error('Worker terminated'),
 ): void {
+  startupController?.abort(reason);
+  startupController = null;
   if (worker) worker.terminate();
   if (blobUrl) globalThis.URL.revokeObjectURL(blobUrl);
 

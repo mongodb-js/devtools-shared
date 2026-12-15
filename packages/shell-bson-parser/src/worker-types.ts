@@ -1,3 +1,4 @@
+import type { SerializedError } from '@mongodb-js/structured-transfer';
 import type { TrackedPayload } from './structured-clone-bson.js';
 
 export type WorkerRequest = {
@@ -7,5 +8,5 @@ export type WorkerRequest = {
 
 export type WorkerResponse = { id: number } & (
   | { ok: true; result: TrackedPayload<unknown> }
-  | { ok: false; error: Error; errorProps: Record<string, unknown> }
+  | ({ ok: false } & SerializedError)
 );

@@ -13,7 +13,7 @@
     "email": "compass@mongodb.com"
   },
   "homepage": "https://github.com/mongodb-js/devtools-shared",
-  "version": "2.2.4",
+  "version": "2.2.11",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mongodb-js/devtools-shared.git"
@@ -67,7 +67,8 @@
     "reformat": "npm run prettier -- --write ."
   },
   "dependencies": {
-    "acorn": "^8.18.0",
+    "@mongodb-js/structured-transfer": "^0.2.0",
+    "acorn": "^8.19.0",
     "javascript-stringify": "^2.1.0",
     "web-worker": "^1.5.0"
   },
@@ -75,8 +76,8 @@
     "bson": "^4.6.3 || ^5 || ^6.10.3 || ^7.3.2"
   },
   "devDependencies": {
-    "@mongodb-js/eslint-config-devtools": "^0.11.16",
-    "@mongodb-js/mocha-config-devtools": "^3.0.1",
+    "@mongodb-js/eslint-config-devtools": "^0.12.0",
+    "@mongodb-js/mocha-config-devtools": "^3.0.2",
     "@mongodb-js/prettier-config-devtools": "^1.0.7",
     "@mongodb-js/tsconfig-devtools": "^1.1.6",
     "@types/chai": "^4.2.21",
@@ -84,7 +85,7 @@
     "@types/mocha": "^9.1.1",
     "benchmark": "^2.1.4",
     "bson": "^4.6.3 || ^5 || ^6.10.3 || ^7.3.2",
-    "chai": "^4.5.0",
+    "chai": "^6.3.0",
     "depcheck": "^1.4.7",
     "eslint": "^7.25.0 || ^8.0.0",
     "mocha": "^12.0.3",

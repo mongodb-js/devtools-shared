@@ -83,23 +83,35 @@ describe('ServerLogsChecker', function () {
 
   context('runner integration', function () {
     let cluster: MongoCluster;
+    let clusterStart: Promise<MongoCluster> | undefined;
 
     beforeEach(async function () {
       // A cold weekly binary cache makes the download take minutes (the
       // runner suite uses the same bound).
       this.timeout(1_000_000);
-      cluster = await MongoCluster.start({
+      clusterStart = MongoCluster.start({
         topology: 'replset',
         secondaries: 0,
         tmpDir: path.join(tmpdir(), 'mongodb-server-log-checker-test'),
         args: ['--setParameter', 'enableTestCommands=1'],
       });
+      cluster = await clusterStart;
       checker = new ServerLogsChecker(cluster);
     });
 
     afterEach(async function () {
-      checker?.close();
-      await cluster?.close();
+      this.timeout(600_000);
+      // Mocha can time out before startup finishes; still close a late cluster.
+      await clusterStart?.then(
+        async (startedCluster) => {
+          checker?.close();
+          await startedCluster.close();
+        },
+        () => {
+          // Startup failures are reported by the beforeEach hook.
+        },
+      );
+      clusterStart = undefined;
     });
 
     it('collects warnings from the cluster', async function () {

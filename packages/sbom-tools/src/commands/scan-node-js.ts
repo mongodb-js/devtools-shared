@@ -53,7 +53,7 @@ async function fetchScore(
         `https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=${cve}`,
       ).then((res) =>
         res.ok
-          ? res.json()
+          ? (res.json() as Promise<any>)
           : Promise.reject(
               new Error(`Fetch ${cve} failed. Status: ${res.status}`),
             ),
@@ -116,7 +116,7 @@ async function downloadCoreDb(): Promise<Record<string, NodeVulnerability>> {
     throw new Error(`Download failed: ${response.status}`);
   }
 
-  return await response.json();
+  return (await response.json()) as any;
 }
 
 async function isSupported(version: string) {

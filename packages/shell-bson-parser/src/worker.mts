@@ -1,4 +1,5 @@
 import { parse } from './parse.js';
+import { serializeError } from '@mongodb-js/structured-transfer';
 import { trackBSON, untrackBSON } from './structured-clone-bson.js';
 
 import type { WorkerRequest, WorkerResponse } from './worker-types.js';
@@ -76,9 +77,7 @@ export function handleRequest(request: WorkerRequest): WorkerResponse {
     const result = trackBSON(value);
     return { id, ok: true, result };
   } catch (err) {
-    const errorProps =
-      typeof err === 'object' && err !== null ? { ...err } : {};
-    return { id, ok: false, error: err as Error, errorProps };
+    return { id, ok: false, ...serializeError(err) };
   }
 }
 
