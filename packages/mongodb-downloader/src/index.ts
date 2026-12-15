@@ -5,7 +5,6 @@ import { createHash } from 'crypto';
 import { promisify } from 'util';
 import { promises as fs, createWriteStream } from 'fs';
 import path from 'path';
-import decompress from '@xhmikosr/decompress';
 import { pipeline, Transform, type Readable } from 'stream';
 import { S3Client, GetObjectCommand } from '@aws-sdk/client-s3';
 import getDownloadURL from '@mongodb-js/mongodb-artifact-url';
@@ -206,22 +205,17 @@ export class MongoDBDownloader {
     if (/\.tgz$|\.tar(\.[^.]+)?$/.exec(url)) {
       // the server's tarballs can contain hard links, which the (unmaintained?)
       // `download` package is unable to handle (https://github.com/kevva/decompress/issues/93)
-      // tar reads its input as an async iterable, which a Node.js Readable is;
-      // pipeline() forwards a download error to `input`, failing extract().
-      const input = pipeline(body, progress, () => {
-        /* errors surface through extract(), which reads `input` */
+      // pipeline() (not .pipe()) so a download error destroys `progress` and
+      // fails extract(), and tar's return() on its input, which it always calls,
+      // destroys `progress` and with it the download.
+      await tar.extract({
+        input: pipeline(body, progress, () => {
+          /* required by pipeline(); errors surface through extract() */
+        }),
+        cwd: downloadTarget,
+        strip: isCryptLibrary ? 0 : 1,
       });
-      try {
-        await tar.extract({
-          input,
-          cwd: downloadTarget,
-          strip: isCryptLibrary ? 0 : 1,
-        });
-      } finally {
-        // Stop downloading if extraction failed part way
-        input.destroy();
-      }
-    } else {
+    } else if (path.extname(new URL(url).pathname).toLowerCase() === '.zip') {
       const filename = path.join(
         downloadTarget,
         path.basename(new URL(url).pathname),
@@ -232,21 +226,15 @@ export class MongoDBDownloader {
         createWriteStream(filename, { highWaterMark: MongoDBDownloader.HWM }),
       );
       debug(`Written file ${url} to ${filename}, extracting...`);
-      const strip = isCryptLibrary ? 0 : 1;
-      if (path.extname(filename).toLowerCase() === '.zip') {
-        // Stream entries to disk; decompress() would hold the whole archive
-        // and every inflated entry (including .pdb files) in memory.
-        await extractZip(filename, downloadTarget, {
-          strip,
-          filter: (entryPath) => path.extname(entryPath) !== '.pdb', // Windows .pdb files are huge and useless
-        });
-      } else {
-        await decompress(filename, downloadTarget, {
-          strip,
-          filter: (file) => path.extname(file.path) !== '.pdb',
-        });
-      }
+      // Stream entries to disk, skipping .pdb entries without inflating them
+      await extractZip(filename, downloadTarget, {
+        strip: isCryptLibrary ? 0 : 1,
+        filter: (entryPath) => path.extname(entryPath) !== '.pdb', // Windows .pdb files are huge and useless
+      });
       debug(`Extracted ${filename}`);
+    } else {
+      body.destroy();
+      throw new Error(`Unsupported archive format: ${url}`);
     }
 
     try {

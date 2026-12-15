@@ -3,6 +3,7 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import os from 'os';
 import { Readable } from 'stream';
+import { gunzipSync } from 'zlib';
 import sinon from 'sinon';
 import { S3Client } from '@aws-sdk/client-s3';
 import { MongoDBDownloader } from '.';
@@ -555,6 +556,88 @@ describe('MongoDBDownloader', function () {
           .catch((err: Error) => err);
         expect(error).to.be.instanceOf(Error);
         expect((error as Error).message).to.equal('connection reset');
+      } finally {
+        streamStub.restore();
+      }
+    });
+
+    it('stops the download once the archive has been extracted', async function () {
+      downloadAndExtractStub.restore();
+      // A tar archive followed by data that never ends: tar stops at the
+      // end-of-archive marker, so the download must be destroyed, not drained.
+      const tarArchive = gunzipSync(archive);
+      let sentArchive = false;
+      const body = new Readable({
+        read() {
+          if (sentArchive) {
+            this.push(Buffer.alloc(64 * 1024));
+          } else {
+            sentArchive = true;
+            this.push(tarArchive);
+          }
+        },
+      });
+      const streamStub = sinon
+        .stub(
+          testDownloader as unknown as {
+            openDownloadStream: (url: string) => Promise<{
+              body: Readable;
+              totalBytes: number | null;
+            }>;
+          },
+          'openDownloadStream',
+        )
+        .resolves({ body, totalBytes: null });
+
+      try {
+        const result = await testDownloader.downloadMongoDbWithVersionInfo({
+          directory,
+          useLockfile: false,
+          downloadUrl: 'https://example.com/mongodb.tar',
+          downloadOptions: { platform: 'linux' },
+        });
+        expect(
+          await fs.readFile(
+            path.join(result.downloadedBinDir, 'mongod'),
+            'utf8',
+          ),
+        ).to.equal('mongod');
+        expect(body.destroyed).to.equal(true);
+      } finally {
+        streamStub.restore();
+      }
+    });
+  });
+
+  describe('unsupported archives', function () {
+    it('rejects a download URL with an unknown archive extension', async function () {
+      downloadAndExtractStub.restore();
+      const body = Readable.from([Buffer.from('not an archive')]);
+      const streamStub = sinon
+        .stub(
+          testDownloader as unknown as {
+            openDownloadStream: (url: string) => Promise<{
+              body: Readable;
+              totalBytes: number;
+            }>;
+          },
+          'openDownloadStream',
+        )
+        .resolves({ body, totalBytes: 14 });
+
+      try {
+        const error = await testDownloader
+          .downloadMongoDbWithVersionInfo({
+            directory,
+            useLockfile: false,
+            downloadUrl: 'https://example.com/mongodb.7z',
+            downloadOptions: { platform: 'linux' },
+          })
+          .catch((err: Error) => err);
+        expect((error as Error).message).to.equal(
+          'Unsupported archive format: https://example.com/mongodb.7z',
+        );
+        expect(body.destroyed).to.equal(true);
       } finally {
         streamStub.restore();
       }

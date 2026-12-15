@@ -26,6 +26,9 @@
     "mongodb-runner": "bin/runner.js"
   },
   "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22"
+  },
   "main": "dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
