@@ -206,11 +206,21 @@ export class MongoDBDownloader {
     if (/\.tgz$|\.tar(\.[^.]+)?$/.exec(url)) {
       // the server's tarballs can contain hard links, which the (unmaintained?)
       // `download` package is unable to handle (https://github.com/kevva/decompress/issues/93)
-      await promisify(pipeline)(
-        body,
-        progress,
-        tar.x({ cwd: downloadTarget, strip: isCryptLibrary ? 0 : 1 }),
-      );
+      // tar reads its input as an async iterable, which a Node.js Readable is;
+      // pipeline() forwards a download error to `input`, failing extract().
+      const input = pipeline(body, progress, () => {
+        /* errors surface through extract(), which reads `input` */
+      });
+      try {
+        await tar.extract({
+          input,
+          cwd: downloadTarget,
+          strip: isCryptLibrary ? 0 : 1,
+        });
+      } finally {
+        // Stop downloading if extraction failed part way
+        input.destroy();
+      }
     } else {
       const filename = path.join(
         downloadTarget,
