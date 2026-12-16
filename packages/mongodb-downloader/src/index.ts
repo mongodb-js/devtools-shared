@@ -5,7 +5,6 @@ import { createHash } from 'crypto';
 import { promisify } from 'util';
 import { promises as fs, createWriteStream } from 'fs';
 import path from 'path';
-import decompress from '@xhmikosr/decompress';
 import { pipeline, Transform, type Readable } from 'stream';
 import { S3Client, GetObjectCommand } from '@aws-sdk/client-s3';
 import getDownloadURL from '@mongodb-js/mongodb-artifact-url';
@@ -15,6 +14,7 @@ import type {
 } from '@mongodb-js/mongodb-artifact-url';
 import createDebug from 'debug';
 import { withLock } from './with-lock';
+import { extractZip } from './extract-zip';
 
 const debug = createDebug('mongodb-downloader');
 
@@ -205,12 +205,17 @@ export class MongoDBDownloader {
     if (/\.tgz$|\.tar(\.[^.]+)?$/.exec(url)) {
       // the server's tarballs can contain hard links, which the (unmaintained?)
       // `download` package is unable to handle (https://github.com/kevva/decompress/issues/93)
-      await promisify(pipeline)(
-        body,
-        progress,
-        tar.x({ cwd: downloadTarget, strip: isCryptLibrary ? 0 : 1 }),
-      );
-    } else {
+      // pipeline() (not .pipe()) so a download error destroys `progress` and
+      // fails extract(), and tar's return() on its input, which it always calls,
+      // destroys `progress` and with it the download.
+      await tar.extract({
+        input: pipeline(body, progress, () => {
+          /* required by pipeline(); errors surface through extract() */
+        }),
+        cwd: downloadTarget,
+        strip: isCryptLibrary ? 0 : 1,
+      });
+    } else if (path.extname(new URL(url).pathname).toLowerCase() === '.zip') {
       const filename = path.join(
         downloadTarget,
         path.basename(new URL(url).pathname),
@@ -221,10 +226,15 @@ export class MongoDBDownloader {
         createWriteStream(filename, { highWaterMark: MongoDBDownloader.HWM }),
       );
       debug(`Written file ${url} to ${filename}, extracting...`);
-      await decompress(filename, downloadTarget, {
+      // Stream entries to disk, skipping .pdb entries without inflating them
+      await extractZip(filename, downloadTarget, {
         strip: isCryptLibrary ? 0 : 1,
-        filter: (file) => path.extname(file.path) !== '.pdb', // Windows .pdb files are huge and useless
+        filter: (entryPath) => path.extname(entryPath) !== '.pdb', // Windows .pdb files are huge and useless
       });
+      debug(`Extracted ${filename}`);
+    } else {
+      body.destroy();
+      throw new Error(`Unsupported archive format: ${url}`);
     }
 
     try {
