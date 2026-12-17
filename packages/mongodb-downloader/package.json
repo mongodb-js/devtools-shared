@@ -13,7 +13,7 @@
     "email": "compass@mongodb.com"
   },
   "homepage": "https://github.com/mongodb-js/devtools-shared",
-  "version": "3.0.11",
+  "version": "3.0.12",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mongodb-js/devtools-shared.git"
@@ -56,7 +56,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1181.0",
-    "@mongodb-js/mongodb-artifact-url": "^2.0.9",
+    "@mongodb-js/mongodb-artifact-url": "^2.0.10",
     "debug": "^4.4.0",
     "node-fetch": "^3.3.2",
     "proper-lockfile": "^4.1.2",

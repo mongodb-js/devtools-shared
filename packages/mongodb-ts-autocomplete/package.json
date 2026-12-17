@@ -13,7 +13,7 @@
     "email": "compass@mongodb.com"
   },
   "homepage": "https://github.com/mongodb-js/devtools-shared",
-  "version": "0.11.42",
+  "version": "0.11.43",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mongodb-js/devtools-shared.git"
@@ -53,8 +53,8 @@
     "extract-types": "ts-node scripts/extract-types.ts"
   },
   "dependencies": {
-    "@mongodb-js/mongodb-schema": "^12.8.28",
-    "@mongodb-js/ts-autocomplete": "^0.5.23",
+    "@mongodb-js/mongodb-schema": "^12.8.29",
+    "@mongodb-js/ts-autocomplete": "^0.5.24",
     "@mongosh/shell-api": "^5.9.12",
     "debug": "^4.4.0",
     "lodash": "^4.17.21",
@@ -64,7 +64,7 @@
   "devDependencies": {
     "@mongodb-js/eslint-config-devtools": "^0.12.0",
     "@mongodb-js/mocha-config-devtools": "^3.0.2",
-    "@mongodb-js/mql-typescript": "^1.0.31",
+    "@mongodb-js/mql-typescript": "^1.0.32",
     "@mongodb-js/prettier-config-devtools": "^1.0.7",
     "@mongodb-js/tsconfig-devtools": "^1.1.6",
     "@types/chai": "^5.2.3",

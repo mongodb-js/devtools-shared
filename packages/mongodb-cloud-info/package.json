@@ -1,6 +1,6 @@
 {
   "name": "mongodb-cloud-info",
-  "version": "2.3.26",
+  "version": "2.3.27",
   "description": "Get cloud information based on hostname",
   "author": {
     "name": "MongoDB Inc",
