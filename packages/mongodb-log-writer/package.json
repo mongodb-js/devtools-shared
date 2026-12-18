@@ -1,7 +1,7 @@
 {
   "name": "mongodb-log-writer",
   "description": "A library for writing MongoDB logv2 messages",
-  "version": "3.0.10",
+  "version": "3.0.11",
   "author": {
     "name": "MongoDB Inc",
     "email": "compass@mongodb.com"
@@ -66,10 +66,10 @@
     "heap-js": "^3.0.0"
   },
   "devDependencies": {
-    "@mongodb-js/eslint-config-devtools": "^0.12.0",
+    "@mongodb-js/eslint-config-devtools": "^0.12.1",
     "@mongodb-js/mocha-config-devtools": "^3.0.2",
     "@mongodb-js/prettier-config-devtools": "^1.0.7",
-    "@mongodb-js/tsconfig-devtools": "^1.1.6",
+    "@mongodb-js/tsconfig-devtools": "^1.1.7",
     "@types/chai": "^5.2.3",
     "@types/mocha": "^10.0.10",
     "@types/semver": "^7.8.0",

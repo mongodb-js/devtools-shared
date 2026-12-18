@@ -18,7 +18,7 @@
     "email": "compass@mongodb.com"
   },
   "homepage": "https://github.com/mongodb-js/devtools-shared/tree/main/packages/saslprep",
-  "version": "1.6.6",
+  "version": "1.6.7",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mongodb-js/devtools-shared.git"
@@ -64,10 +64,10 @@
     "sparse-bitfield": "^3.0.3"
   },
   "devDependencies": {
-    "@mongodb-js/eslint-config-devtools": "^0.12.0",
+    "@mongodb-js/eslint-config-devtools": "^0.12.1",
     "@mongodb-js/mocha-config-devtools": "^3.0.2",
     "@mongodb-js/prettier-config-devtools": "^1.0.7",
-    "@mongodb-js/tsconfig-devtools": "^1.1.6",
+    "@mongodb-js/tsconfig-devtools": "^1.1.7",
     "@types/chai": "^5.2.3",
     "@types/mocha": "^10.0.10",
     "@types/node": "^26.6.6",

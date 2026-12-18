@@ -1,6 +1,6 @@
 {
   "name": "@mongodb-js/native-machine-id",
-  "version": "1.0.9",
+  "version": "1.0.10",
   "description": "Native retrieval of a unique desktop machine ID without admin privileges or child processes. Faster and more reliable alternative to node-machine-id.",
   "publishConfig": {
     "access": "public"
@@ -56,10 +56,10 @@
     "LICENSE"
   ],
   "devDependencies": {
-    "@mongodb-js/eslint-config-devtools": "^0.12.0",
+    "@mongodb-js/eslint-config-devtools": "^0.12.1",
     "@mongodb-js/mocha-config-devtools": "^3.0.2",
     "@mongodb-js/prettier-config-devtools": "^1.0.7",
-    "@mongodb-js/tsconfig-devtools": "^1.1.6",
+    "@mongodb-js/tsconfig-devtools": "^1.1.7",
     "@types/mocha": "^10.0.10",
     "@types/node": "^26.6.6",
     "c8": "^12.0.0",

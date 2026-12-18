@@ -1,6 +1,6 @@
 {
   "name": "@mongodb-js/mongodb-artifact-url",
-  "version": "2.0.10",
+  "version": "2.0.11",
   "description": "Lookup download URLs for MongoDB versions.",
   "scripts": {
     "bootstrap": "npm run compile",
@@ -51,10 +51,10 @@
     "semver": "^7.8.6"
   },
   "devDependencies": {
-    "@mongodb-js/eslint-config-devtools": "^0.12.0",
+    "@mongodb-js/eslint-config-devtools": "^0.12.1",
     "@mongodb-js/mocha-config-devtools": "^3.0.2",
     "@mongodb-js/prettier-config-devtools": "^1.0.7",
-    "@mongodb-js/tsconfig-devtools": "^1.1.6",
+    "@mongodb-js/tsconfig-devtools": "^1.1.7",
     "@types/chai": "^5.2.3",
     "@types/mocha": "^10.0.10",
     "@types/node": "^26.6.6",

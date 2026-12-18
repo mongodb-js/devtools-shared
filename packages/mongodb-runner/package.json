@@ -13,7 +13,7 @@
     "email": "compass@mongodb.com"
   },
   "homepage": "https://github.com/mongodb-js/devtools-shared",
-  "version": "8.8.5",
+  "version": "8.8.6",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mongodb-js/devtools-shared.git"
@@ -63,9 +63,9 @@
     "reformat": "npm run prettier -- --write ."
   },
   "dependencies": {
-    "@mongodb-js/mongodb-downloader": "^3.0.12",
-    "@mongodb-js/oidc-mock-provider": "^0.14.3",
-    "@mongodb-js/saslprep": "^1.6.6",
+    "@mongodb-js/mongodb-downloader": "^3.0.13",
+    "@mongodb-js/oidc-mock-provider": "^0.14.4",
+    "@mongodb-js/saslprep": "^1.6.7",
     "@peculiar/asn1-schema": "^3.1.0",
     "@peculiar/x509": "^3.1.0",
     "asn1js": "^4.1.0",
@@ -76,10 +76,10 @@
     "yargs": "^18.2.0"
   },
   "devDependencies": {
-    "@mongodb-js/eslint-config-devtools": "^0.12.0",
+    "@mongodb-js/eslint-config-devtools": "^0.12.1",
     "@mongodb-js/mocha-config-devtools": "^3.0.2",
     "@mongodb-js/prettier-config-devtools": "^1.0.7",
-    "@mongodb-js/tsconfig-devtools": "^1.1.6",
+    "@mongodb-js/tsconfig-devtools": "^1.1.7",
     "@types/chai": "^5.2.3",
     "@types/debug": "^4.1.8",
     "@types/mocha": "^10.0.10",
