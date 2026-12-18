@@ -1,7 +1,7 @@
 import type { YamlFiles } from '../generator';
 import { GeneratorBase } from '../generator';
 import { Operator } from '../metaschema';
-import * as yaml from 'js-yaml';
+import { dump } from 'js-yaml';
 import * as fs from 'fs/promises';
 import { DocsCrawler } from './docs-crawler';
 import { getStaticSchema } from './static-schemas';
@@ -87,7 +87,7 @@ export class DriverSchemaGenerator extends GeneratorBase {
           });
         }
 
-        let updatedYaml = yaml.dump(operatorYaml, {
+        let updatedYaml = dump(operatorYaml, {
           schema: GeneratorBase.loadOptions.schema,
           indent: 4,
           lineWidth: -1,

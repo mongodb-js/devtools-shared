@@ -3,7 +3,19 @@ import { createWriteStream } from 'fs';
 import { StringWriter } from './utils';
 import path from 'path';
 import * as fs from 'fs/promises';
-import * as yaml from 'js-yaml';
+import {
+  CORE_SCHEMA,
+  binaryTag,
+  defineScalarTag,
+  defineSequenceTag,
+  load,
+  mergeTag,
+  omapTag,
+  pairsTag,
+  setTag,
+  timestampTag,
+  type LoadOptions,
+} from 'js-yaml';
 import * as bson from 'bson';
 import { once } from 'events';
 
@@ -33,164 +45,158 @@ export abstract class GeneratorBase {
   private outputBuffer: StringWriter | undefined;
   private outputStream?: WriteStream;
 
-  constructor() {
-    // The default YAML schema will represent BsonDate using the Date representation because
-    // it's a subclass of Date. We find the implicit type for Date and modify it to use predicate
-    // instead of instanceOf, so it will only match Date instances that are not BsonDate.
-    if ('implicit' in yaml.DEFAULT_SCHEMA) {
-      const implicit = yaml.DEFAULT_SCHEMA.implicit as yaml.Type[];
-      const timestamp = implicit.find((type) => type.instanceOf === Date);
-      if (timestamp) {
-        timestamp.instanceOf = null;
-        timestamp.predicate = (data) => {
-          return data instanceof Date && !(data instanceof BsonDate);
-        };
-      }
-    }
-  }
-
-  public static loadOptions: yaml.LoadOptions = {
-    schema: yaml.DEFAULT_SCHEMA.extend([
-      new yaml.Type('!bson_utcdatetime', {
-        kind: 'scalar',
-        construct(data: string) {
+  public static loadOptions: LoadOptions = {
+    // Equivalent to js-yaml v4's DEFAULT_SCHEMA.
+    schema: CORE_SCHEMA.withTags(
+      mergeTag,
+      binaryTag,
+      omapTag,
+      pairsTag,
+      setTag,
+      // BsonDate is a Date subclass, so restrict the default timestamp tag to plain Dates.
+      {
+        ...timestampTag,
+        identify: (data: unknown) =>
+          data instanceof Date && !(data instanceof BsonDate),
+      },
+      defineScalarTag('!bson_utcdatetime', {
+        resolve(data: string) {
           return new BsonDate(data);
         },
-        instanceOf: BsonDate,
-        represent(data) {
+        identify: (data) => data instanceof BsonDate,
+        represent(data: unknown) {
           if (data instanceof BsonDate) {
             return data.toString();
           }
-          throw new Error(`Expected Date, but got ${data.constructor.name}`);
+          throw new Error(
+            `Expected Date, but got ${(data as object).constructor.name}`,
+          );
         },
       }),
-      new yaml.Type('!bson_objectId', {
-        kind: 'scalar',
-        construct(data: string) {
+      defineScalarTag('!bson_objectId', {
+        resolve(data: string) {
           return bson.ObjectId.createFromHexString(data);
         },
-        predicate(data) {
+        identify(data) {
           return data instanceof bson.ObjectId;
         },
-        represent(data) {
+        represent(data: unknown) {
           if (data instanceof bson.ObjectId) {
             return data.toHexString();
           }
 
           throw new Error(
-            `Expected bson.ObjectId, but got ${data.constructor.name}`,
+            `Expected bson.ObjectId, but got ${(data as object).constructor.name}`,
           );
         },
       }),
-      new yaml.Type('!bson_uuid', {
-        kind: 'scalar',
-        construct(data: string) {
+      defineScalarTag('!bson_uuid', {
+        resolve(data: string) {
           return bson.UUID.createFromHexString(data);
         },
-        predicate(data) {
+        identify(data) {
           return data instanceof bson.UUID;
         },
-        represent(data) {
+        represent(data: unknown) {
           if (data instanceof bson.UUID) {
             return data.toHexString();
           }
 
           throw new Error(
-            `Expected bson.UUID, but got ${data.constructor.name}`,
+            `Expected bson.UUID, but got ${(data as object).constructor.name}`,
           );
         },
       }),
-      new yaml.Type('!bson_regex', {
-        kind: 'scalar',
-        construct(data: string) {
+      defineScalarTag('!bson_regex', {
+        resolve(data: string) {
           return new bson.BSONRegExp(data);
         },
-        predicate(data) {
+        identify(data) {
           return data instanceof bson.BSONRegExp && !data.options;
         },
-        represent(data) {
+        represent(data: unknown) {
           if (data instanceof bson.BSONRegExp) {
             return data.pattern;
           }
 
           throw new Error(
-            `Expected bson.BSONRegExp, but got ${data.constructor.name}`,
+            `Expected bson.BSONRegExp, but got ${(data as object).constructor.name}`,
           );
         },
       }),
-      new yaml.Type('!bson_regex', {
-        kind: 'sequence',
-        construct([data, flags]: [string, string]) {
-          return new bson.BSONRegExp(data, flags);
+      defineSequenceTag<unknown[], bson.BSONRegExp>('!bson_regex', {
+        create: () => [],
+        addItem(items, item) {
+          items.push(item);
         },
-        predicate(data) {
+        finalize([data, flags]) {
+          return new bson.BSONRegExp(data as string, flags as string);
+        },
+        identify(data) {
           return data instanceof bson.BSONRegExp && !!data.options;
         },
-        represent(data) {
+        represent(data: unknown) {
           if (data instanceof bson.BSONRegExp) {
             return [data.pattern, data.options];
           }
 
           throw new Error(
-            `Expected bson.BSONRegExp, but got ${data.constructor.name}`,
+            `Expected bson.BSONRegExp, but got ${(data as object).constructor.name}`,
           );
         },
       }),
-      new yaml.Type('!bson_binary', {
-        kind: 'scalar',
-        construct(data: string) {
+      defineScalarTag('!bson_binary', {
+        resolve(data: string) {
           return bson.Binary.createFromBase64(data);
         },
-        predicate(data) {
+        identify(data) {
           return data instanceof bson.Binary;
         },
-        represent(data) {
+        represent(data: unknown) {
           if (data instanceof bson.Binary) {
             return data.toString('base64');
           }
 
           throw new Error(
-            `Expected bson.Binary, but got ${data.constructor.name}`,
+            `Expected bson.Binary, but got ${(data as object).constructor.name}`,
           );
         },
       }),
-      new yaml.Type('!bson_decimal128', {
-        kind: 'scalar',
-        construct(data: string) {
+      defineScalarTag('!bson_decimal128', {
+        resolve(data: string) {
           return bson.Decimal128.fromString(data);
         },
-        predicate(data) {
+        identify(data) {
           return data instanceof bson.Decimal128;
         },
-        represent(data) {
+        represent(data: unknown) {
           if (data instanceof bson.Decimal128) {
             return data.toString();
           }
 
           throw new Error(
-            `Expected bson.Decimal128, but got ${data.constructor.name}`,
+            `Expected bson.Decimal128, but got ${(data as object).constructor.name}`,
           );
         },
       }),
-      new yaml.Type('!bson_int64', {
-        kind: 'scalar',
-        construct(data: string) {
+      defineScalarTag('!bson_int64', {
+        resolve(data: string) {
           return bson.Long.fromString(data);
         },
-        predicate(data) {
+        identify(data) {
           return data instanceof bson.Long;
         },
-        represent(data) {
+        represent(data: unknown) {
           if (data instanceof bson.Long) {
             return data.toString();
           }
 
           throw new Error(
-            `Expected bson.Long, but got ${data.constructor.name}`,
+            `Expected bson.Long, but got ${(data as object).constructor.name}`,
           );
         },
       }),
-    ]),
+    ),
   };
 
   protected configDir = path.join(
@@ -250,7 +256,7 @@ export abstract class GeneratorBase {
             ) {
               const filePath = path.join(file.parentPath, file.name);
               const content = await fs.readFile(filePath, 'utf8');
-              const parsed = yaml.load(content, GeneratorBase.loadOptions);
+              const parsed = load(content, GeneratorBase.loadOptions);
 
               yield { yaml: parsed, path: filePath };
             }
