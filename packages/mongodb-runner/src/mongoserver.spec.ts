@@ -321,6 +321,92 @@ describe('MongoServer', function () {
     }
   });
 
+  it('reports the exit error when the exit event lands long after stdout EOF', async function () {
+    if (process.platform === 'win32') this.skip();
+    const tmpDir = await fs.mkdtemp(
+      path.join(os.tmpdir(), 'runner-late-exit-'),
+    );
+    const binDir = path.join(tmpDir, 'bin');
+    await fs.mkdir(binDir);
+    // EOF means the child is dead, but its 'exit' event can land long
+    // after the stream end on a loaded CI machine.
+    await writeFakeServer(
+      binDir,
+      'fake-mongod',
+      `echo 'not a listener line'; exec 1>&-; sleep 1; exit 5`,
+    );
+    try {
+      let rejection: unknown;
+      try {
+        await MongoServer.start({ binary: 'fake-mongod', binDir, tmpDir });
+        rejection = 'start resolved';
+      } catch (err) {
+        rejection = err;
+      }
+      expect(String(rejection)).to.match(
+        /fake-mongod .*exited before reporting its listener/,
+      );
+      expect(String(rejection)).to.include('exit code 5');
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects a server that dies after reporting its listener during buildInfo', async function () {
+    if (process.platform === 'win32') this.skip();
+    const tmpDir = await fs.mkdtemp(
+      path.join(os.tmpdir(), 'runner-dead-accept-'),
+    );
+    const binDir = path.join(tmpDir, 'bin');
+    await fs.mkdir(binDir);
+    // The server dies 300ms after reporting its listener, mid-buildInfo.
+    await writeFakeServer(
+      binDir,
+      'fake-mongod',
+      `echo '${LISTENER_LINE}'; sleep 0.3; exit 9`,
+    );
+    // Slow the startup client so the exit lands mid-buildInfo.
+    const slowWithClient = async (
+      fn: (client: MongoClient) => Promise<unknown>,
+      _clientOpts?: MongoClientOptions,
+    ): Promise<unknown> => {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      const runnerColl = {
+        findOne: sinon.stub().resolves(null),
+        insertOne: sinon.stub().resolves(),
+      };
+      const fakeClient = {
+        db: sinon.stub().returns({
+          command: sinon.stub().resolves({}),
+          collection: () => runnerColl,
+        }),
+      } as unknown as MongoClient;
+      return await fn(fakeClient);
+    };
+    const withClientStub = sinon
+      .stub(MongoServer.prototype, 'withClient')
+      .callsFake(slowWithClient);
+    try {
+      let rejection: unknown;
+      try {
+        await MongoServer.start({
+          binary: 'fake-mongod',
+          binDir,
+          tmpDir,
+        });
+        rejection = 'start resolved';
+      } catch (err) {
+        rejection = err;
+      }
+      expect(String(rejection)).to.match(
+        /fake-mongod .*exited before reporting its listener \(exit code 9/,
+      );
+    } finally {
+      withClientStub.restore();
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
   it('caps the startup client timeouts at the startup bound', async function () {
     if (process.platform === 'win32') this.skip();
     const tmpDir = await fs.mkdtemp(
@@ -436,9 +522,134 @@ describe('MongoServer', function () {
         rejection = err;
       }
       expect(String(rejection)).to.match(
-        /did not report its listener within 500ms/,
+        /did not log its first entry within 500ms/,
       );
     } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('honors firstLogEntryTimeoutMS for a server that logs nothing', async function () {
+    if (process.platform === 'win32') this.skip();
+    const tmpDir = await fs.mkdtemp(
+      path.join(os.tmpdir(), 'runner-first-entry-'),
+    );
+    const binDir = path.join(tmpDir, 'bin');
+    await fs.mkdir(binDir);
+    await writeFakeServer(binDir, 'fake-mongod', 'exec sleep 300');
+    try {
+      let rejection: unknown;
+      try {
+        await MongoServer.start({
+          binary: 'fake-mongod',
+          binDir,
+          tmpDir,
+          startTimeoutMS: 5000,
+          firstLogEntryTimeoutMS: 500,
+        });
+        rejection = 'start resolved';
+      } catch (err) {
+        rejection = err;
+      }
+      expect(String(rejection)).to.match(
+        /did not log its first entry within 500ms/,
+      );
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('gives docker mode a longer first-log-entry window than startTimeoutMS', async function () {
+    if (process.platform === 'win32') this.skip();
+    const tmpDir = await fs.mkdtemp(
+      path.join(os.tmpdir(), 'runner-docker-pull-'),
+    );
+    const binDir = path.join(tmpDir, 'bin');
+    await fs.mkdir(binDir);
+    // The fake `docker run` stays silent for 700ms (a cold pull) before the
+    // "container" reports its listener; 600s must outlive startTimeoutMS (500ms).
+    await fs.writeFile(
+      path.join(tmpDir, 'docker'),
+      `#!/bin/sh\nsleep 0.7; echo '${LISTENER_LINE}'; exec sleep 300\n`,
+      { mode: 0o755 },
+    );
+    // The startup client would spin server selection against the dead
+    // 47119 port; stub it like the capture test does.
+    const runnerColl = {
+      findOne: sinon.stub().resolves(null),
+      insertOne: sinon.stub().resolves(),
+    };
+    sinon.stub(MongoServer.prototype, 'withClient').callsFake(async (fn) => {
+      const fakeClient = {
+        db: sinon.stub().returns({
+          command: sinon.stub().resolves({}),
+          collection: () => runnerColl,
+        }),
+      } as unknown as MongoClient;
+      return await fn(fakeClient);
+    });
+    const origPath = process.env.PATH;
+    process.env.PATH = `${tmpDir}:${origPath ?? ''}`;
+    try {
+      let rejection: unknown;
+      try {
+        const srv = await MongoServer.start({
+          binary: 'mongod',
+          binDir,
+          tmpDir,
+          docker: '--rm',
+          startTimeoutMS: 500,
+        });
+        await srv.close();
+        rejection = undefined;
+      } catch (err) {
+        rejection = err;
+      }
+      expect(String(rejection), String(rejection)).to.equal('undefined');
+    } finally {
+      process.env.PATH = origPath;
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('restarts the listener timeout from the first log entry in docker mode', async function () {
+    if (process.platform === 'win32') this.skip();
+    const tmpDir = await fs.mkdtemp(
+      path.join(os.tmpdir(), 'runner-docker-first-'),
+    );
+    const binDir = path.join(tmpDir, 'bin');
+    await fs.mkdir(binDir);
+    // The fake logs a non-listener line at 700ms then hangs: the listener
+    // window restarts from the entry, so the rejection lands at ~1.2s.
+    await fs.writeFile(
+      path.join(tmpDir, 'docker'),
+      `#!/bin/sh\nsleep 0.7; echo '{"t":{"$date":"2026-01-01T00:00:00.000Z"},"s":"I","c":"CONTROL","ctx":"main","id":1,"msg":"starting"}'; exec sleep 300\n`,
+      { mode: 0o755 },
+    );
+    const origPath = process.env.PATH;
+    process.env.PATH = `${tmpDir}:${origPath ?? ''}`;
+    try {
+      let rejection: unknown;
+      const started = Date.now();
+      try {
+        await MongoServer.start({
+          binary: 'mongod',
+          binDir,
+          tmpDir,
+          docker: '--rm',
+          startTimeoutMS: 500,
+        });
+        rejection = 'start resolved';
+      } catch (err) {
+        rejection = err;
+      }
+      expect(String(rejection)).to.match(
+        /did not report its listener within 500ms/,
+      );
+      // The window restarts from the ~700ms entry, so the rejection lands past 1s.
+      expect(Date.now() - started).to.be.greaterThan(1000);
+    } finally {
+      process.env.PATH = origPath;
       await fs.rm(tmpDir, { recursive: true, force: true });
     }
   });

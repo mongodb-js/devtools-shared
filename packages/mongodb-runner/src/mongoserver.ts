@@ -43,6 +43,12 @@ export interface MongoServerOptions {
   args?: string[];
   /** Maximum time in milliseconds to wait for a server's listener line (default: 120_000). */
   startTimeoutMS?: number;
+  /**
+   * Maximum time in milliseconds to wait for the server's first log entry
+   * (default: 600_000 in docker mode, `startTimeoutMS` otherwise). The
+   * listener window restarts from the first entry.
+   */
+  firstLogEntryTimeoutMS?: number;
   /** Docker image or options to run the MongoDB binary in a container. */
   docker?: string | string[];
   /** The host address of the servers (default: '127.0.0.1') */
@@ -137,8 +143,8 @@ const MONGOS_PORT_RETRY_LIMIT = 1000;
 
 const DEFAULT_START_TIMEOUT_MS = 120_000;
 
-// How long a stream end without a listener line waits for the 'exit' event.
-const EXIT_EVENT_GRACE_MS = 100;
+// Docker starts can spend a long time pulling the image before logging.
+const DEFAULT_DOCKER_FIRST_LOG_ENTRY_TIMEOUT_MS = 600_000;
 
 // How long an exit waits for the log reader to deliver lines written just
 // before the exit.
@@ -180,8 +186,38 @@ function startupClientOptions(
 }
 
 /**
- * Races listener detection against process exit and a startup timeout. Exit
- * errors carry `errorLogEntries` for the mongos retry loop.
+ * The error for a child that exited before reporting its listener, carrying
+ * the log entries the mongos retry loop needs.
+ */
+function makeExitError(
+  opts: {
+    binary: string;
+    pid?: number;
+    errorLogEntries: LogEntry[];
+    logFile?: string;
+  },
+  code: number | null,
+  signal: NodeJS.Signals | null,
+): Error {
+  const suffix = opts.logFile ? `; see ${opts.logFile}` : '';
+  const formattedErrors = opts.errorLogEntries
+    .map((entry) => `${entry.message} ${JSON.stringify(entry.attr)}`)
+    .join(', ');
+  return Object.assign(
+    new Error(
+      `${opts.binary} (pid ${opts.pid ?? 'unknown'}) exited before reporting its listener ` +
+        `(exit code ${String(code)}, signal ${String(signal)})${suffix}` +
+        (formattedErrors ? `: ${formattedErrors}` : ''),
+    ),
+    { errorLogEntries: opts.errorLogEntries },
+  );
+}
+
+/**
+ * Races listener detection against process exit and the startup timeouts:
+ * the first-entry window bounds a silent start and the listener window
+ * restarts from the first entry. Exit errors carry `errorLogEntries` for
+ * the mongos retry loop.
  */
 function watchServerStartup(
   proc: ChildProcess,
@@ -190,34 +226,22 @@ function watchServerStartup(
     binary: string;
     pid?: number;
     startTimeoutMS: number;
+    firstLogEntryTimeoutMS: number;
+    firstLogEntry: Promise<void>;
     errorLogEntries: LogEntry[];
     logFile?: string;
     logStreamEnded: Promise<void>;
   },
 ): Promise<{ port: number }> {
   const suffix = opts.logFile ? `; see ${opts.logFile}` : '';
-  const makeExitError = (
-    code: number | null,
-    signal: NodeJS.Signals | null,
-  ) => {
-    const formattedErrors = opts.errorLogEntries
-      .map((entry) => `${entry.message} ${JSON.stringify(entry.attr)}`)
-      .join(', ');
-    return Object.assign(
-      new Error(
-        `${opts.binary} (pid ${opts.pid ?? 'unknown'}) exited before reporting its listener ` +
-          `(exit code ${String(code)}, signal ${String(signal)})${suffix}` +
-          (formattedErrors ? `: ${formattedErrors}` : ''),
-      ),
-      { errorLogEntries: opts.errorLogEntries },
-    );
-  };
-  let timer: NodeJS.Timeout | undefined;
+  let firstEntryTimer: NodeJS.Timeout | undefined;
+  let listenerTimer: NodeJS.Timeout | undefined;
+  let settled = false;
   let onExit: (code: number | null, signal: NodeJS.Signals | null) => void;
   const exitPromise = new Promise<never>((_, reject) => {
     onExit = (code, signal) => {
       void Promise.race([opts.logStreamEnded, sleep(EXIT_DRAIN_MS)]).then(() =>
-        reject(makeExitError(code, signal)),
+        reject(makeExitError(opts, code, signal)),
       );
     };
     proc.once('exit', onExit);
@@ -231,8 +255,8 @@ function watchServerStartup(
   // A drained exit rejection can arrive after the race settled on the port
   // or timeout promise, so consume it to prevent an unhandled rejection.
   exitPromise.catch(() => undefined);
-  // The pipe's EOF is observed before the process is reaped, so wait up to
-  // EXIT_EVENT_GRACE_MS for 'exit' before falling back to the no-port error.
+  // The stream ended, so the child is dead or gone: wait for the drained
+  // exit error (no fixed grace; the startup timeout still bounds this).
   const portOrExitPromise = portPromise.then(async ({ port }) => {
     if (port !== -1) {
       // The log reader can deliver a listener line after the process
@@ -242,34 +266,42 @@ function watchServerStartup(
       }
       return { port };
     }
-    await Promise.race([
-      exitPromise.then(() => true),
-      new Promise<false>((resolve) => {
-        const graceTimer = setTimeout(
-          () => resolve(false),
-          EXIT_EVENT_GRACE_MS,
-        );
-        graceTimer.unref();
-      }),
-    ]);
+    await exitPromise;
     return { port };
   });
   const timeoutPromise = new Promise<never>((_, reject) => {
-    timer = setTimeout(
+    firstEntryTimer = setTimeout(
       () =>
         reject(
           new Error(
-            `${opts.binary} (pid ${opts.pid ?? 'unknown'}) did not report its listener within ` +
-              `${opts.startTimeoutMS}ms${suffix}`,
+            `${opts.binary} (pid ${opts.pid ?? 'unknown'}) did not log its first entry within ` +
+              `${opts.firstLogEntryTimeoutMS}ms${suffix}`,
           ),
         ),
-      opts.startTimeoutMS,
+      opts.firstLogEntryTimeoutMS,
     );
-    timer.unref();
+    firstEntryTimer.unref();
+    void opts.firstLogEntry.then(() => {
+      if (settled) return;
+      clearTimeout(firstEntryTimer);
+      listenerTimer = setTimeout(
+        () =>
+          reject(
+            new Error(
+              `${opts.binary} (pid ${opts.pid ?? 'unknown'}) did not report its listener within ` +
+                `${opts.startTimeoutMS}ms${suffix}`,
+            ),
+          ),
+        opts.startTimeoutMS,
+      );
+      listenerTimer.unref();
+    });
   });
   return Promise.race([portOrExitPromise, exitPromise, timeoutPromise]).finally(
     () => {
-      clearTimeout(timer);
+      settled = true;
+      clearTimeout(firstEntryTimer);
+      clearTimeout(listenerTimer);
       proc.removeListener('exit', onExit);
     },
   );
@@ -560,7 +592,12 @@ export class MongoServer extends EventEmitter<MongoServerEvents> {
       const logStreamEnded = new Promise<void>((resolve) =>
         logEntryStream.once('end', () => resolve()),
       );
+      let firstLogEntryResolve: () => void;
+      const firstLogEntry = new Promise<void>(
+        (resolve) => (firstLogEntryResolve = resolve),
+      );
       logEntryStream.on('data', (entry: LogEntry) => {
+        firstLogEntryResolve();
         srv.emit('mongoLog', entry);
         if (!srv.closing && ['E', 'F'].includes(entry.severity)) {
           errorLogEntries.push(entry);
@@ -588,6 +625,12 @@ export class MongoServer extends EventEmitter<MongoServerEvents> {
           binary: options.binary,
           pid: srv.pid,
           startTimeoutMS,
+          firstLogEntryTimeoutMS:
+            options.firstLogEntryTimeoutMS ??
+            (options.docker
+              ? DEFAULT_DOCKER_FIRST_LOG_ENTRY_TIMEOUT_MS
+              : startTimeoutMS),
+          firstLogEntry,
           errorLogEntries,
           logFile: outFile,
           logStreamEnded,
@@ -619,15 +662,53 @@ export class MongoServer extends EventEmitter<MongoServerEvents> {
       // as part of the cluster's startup process when authenticating,
       // enforced by its `assertAllServersHaveInsertedLocalMetadata()` check.
       if (!keyFilePath) {
-        const buildInfoError = await srv._populateBuildInfo(
-          'insert-new',
-          startupClientOptions(
-            options.internalClientOptions ?? {},
-            startTimeoutMS,
-          ),
-        );
-        if (buildInfoError) {
-          debug('failed to get buildInfo', buildInfoError);
+        // The listener line can precede a crash: watch for exit across the
+        // buildInfo phase instead of returning a dead server.
+        let onStartupExit:
+          | ((code: number | null, signal: NodeJS.Signals | null) => void)
+          | undefined;
+        const exitedAfterAccept = new Promise<never>((_, reject) => {
+          onStartupExit = (code, signal) => {
+            void Promise.race([logStreamEnded, sleep(EXIT_DRAIN_MS)]).then(() =>
+              reject(
+                makeExitError(
+                  {
+                    binary: options.binary,
+                    pid: srv.pid,
+                    errorLogEntries,
+                    logFile: outFile,
+                  },
+                  code,
+                  signal,
+                ),
+              ),
+            );
+          };
+          proc.once('exit', onStartupExit);
+          if (proc.exitCode !== null || proc.signalCode !== null) {
+            onStartupExit(proc.exitCode, proc.signalCode);
+          }
+        });
+        // A drain-delayed rejection can arrive after this race has settled.
+        exitedAfterAccept.catch(() => undefined);
+        try {
+          const buildInfoError = await Promise.race([
+            srv._populateBuildInfo(
+              'insert-new',
+              startupClientOptions(
+                options.internalClientOptions ?? {},
+                startTimeoutMS,
+              ),
+            ),
+            exitedAfterAccept,
+          ]);
+          if (buildInfoError) {
+            debug('failed to get buildInfo', buildInfoError);
+          }
+        } finally {
+          if (onStartupExit) {
+            proc.removeListener('exit', onStartupExit);
+          }
         }
       }
     } catch (err) {

@@ -263,6 +263,7 @@ export type MongoClusterOptions = Pick<
   | 'host'
   | 'detached'
   | 'startTimeoutMS'
+  | 'firstLogEntryTimeoutMS'
 > &
   CommonOptions &
   RSOptions &

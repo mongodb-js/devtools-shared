@@ -84,6 +84,11 @@ try {
 its listener during startup (default 120000). A server that exits first fails
 the start immediately.
 
+`firstLogEntryTimeoutMS`: maximum time in milliseconds to wait for the
+server's first log entry (default 600000 in docker mode, `startTimeoutMS`
+otherwise). The listener window restarts from the first entry, so the
+startup budget skips the image pull and container start.
+
 ## Environment variables
 
 Any CLI option can also be set through a `MONGODB_RUNNER_`-prefixed environment
