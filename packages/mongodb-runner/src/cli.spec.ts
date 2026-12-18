@@ -514,4 +514,15 @@ describe('cli', function () {
       'a directory without the SLS files should be rejected',
     ).to.include('not a disaggregated-storage-capable MongoDB build');
   });
+
+  it('lists the startup timeout options in --help', async function () {
+    const stdout = await runCli(['--help']);
+    expect(stdout, '--startTimeoutMS should appear in --help').to.include(
+      '--startTimeoutMS',
+    );
+    expect(
+      stdout,
+      '--firstLogEntryTimeoutMS should appear in --help',
+    ).to.include('--firstLogEntryTimeoutMS');
+  });
 });
