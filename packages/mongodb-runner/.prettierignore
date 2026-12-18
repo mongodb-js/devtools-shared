@@ -1,4 +1,3 @@
-.nyc_output
 dist
 coverage
 test/fixtures/sls/malformed

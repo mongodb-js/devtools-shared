@@ -1,0 +1,4 @@
+{
+  "exclude": ["**/*.spec.*", "**/*.test.*", "test/**", "**/.mocharc.js"],
+  "reporter": ["text", "html", "lcov"]
+}

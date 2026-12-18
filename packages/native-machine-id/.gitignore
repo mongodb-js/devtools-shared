@@ -4,7 +4,6 @@
 .vscode/
 *.iml
 .nvmrc
-.nyc_output
 *.swp
 lerna-debug.log
 lib-cov

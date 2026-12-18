@@ -22,7 +22,6 @@ scripts/package-lock.json
 configs/**/package-lock.json
 tmp
 storage
-.nyc_output
 coverage
 .ackrc
 env-vars.sh
