@@ -192,8 +192,7 @@ async function main(argv) {
       check: 'npm run typecheck && npm run lint && npm run depcheck',
       'check-ci': 'npm run check',
       test: 'mocha',
-      'test-cov':
-        'nyc -x "**/*.spec.*" --reporter=lcov --reporter=text --reporter=html npm run test',
+      'test-cov': 'c8 npm run test',
       'test-watch': 'npm run test -- --watch',
       'test-ci': 'npm run test-cov',
       reformat: 'npm run prettier -- --write .',
@@ -207,11 +206,11 @@ async function main(argv) {
       '@types/mocha': '*',
       '@types/node': '*',
       '@types/sinon-chai': '*',
+      c8: '*',
       chai: '*',
       depcheck: '*',
       eslint: '*',
       mocha: '*',
-      nyc: '*',
       prettier: '*',
       sinon: '*',
       typescript: '*',
@@ -252,7 +251,17 @@ async function main(argv) {
   );
 
   const prettierIgnorePath = path.join(packagePath, '.prettierignore');
-  const prettierIgnoreContent = '.nyc_output\ndist\ncoverage\n';
+  const prettierIgnoreContent = 'dist\ncoverage\n';
+
+  const c8rcPath = path.join(packagePath, '.c8rc.json');
+  const c8rcContent = JSON.stringify(
+    {
+      exclude: ['**/*.spec.*', '**/*.test.*', 'test/**', '**/.mocharc.js'],
+      reporter: ['text', 'html', 'lcov'],
+    },
+    null,
+    2,
+  );
 
   const tsconfigPath = path.join(packagePath, 'tsconfig.json');
   const tsconfigContent = JSON.stringify(
@@ -286,7 +295,7 @@ module.exports = {
 };`;
 
   const eslintIgnorePath = path.join(packagePath, '.eslintignore');
-  const eslintIgnoreContent = '.nyc-output\ndist\n';
+  const eslintIgnoreContent = 'dist\n';
   const mocharcPath = path.join(packagePath, '.mocharc.js');
   const mocharcContent = `module.exports = require('@mongodb-js/mocha-config-devtools');`;
 
@@ -306,6 +315,7 @@ module.exports = {
     await fs.writeFile(eslintrcPath, eslintrcContent);
     await fs.writeFile(eslintIgnorePath, eslintIgnoreContent);
     await fs.writeFile(mocharcPath, mocharcContent);
+    await fs.writeFile(c8rcPath, c8rcContent);
     await fs.mkdir(indexSrcDir, { recursive: true });
     await fs.writeFile(indexSrcPath, '');
     await fs.writeFile(indexSpecPath, '');
