@@ -200,7 +200,7 @@ const client = new MongoClient(uri);
   if (argv.output) {
     let output = '';
     if (argv.format === 'yaml') {
-      output = yaml.dump(schema);
+      output = yaml.dump(EJSON.serialize(schema));
     } else if (argv.format === 'table') {
       output = getTable(schema).toString();
     } else {
