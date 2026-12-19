@@ -41,6 +41,14 @@ export interface MongoServerOptions {
   logDir?: string;
   /** Arguments to pass to the MongoDB binary. May or may not contain --port */
   args?: string[];
+  /** Maximum time in milliseconds to wait for a server's listener line (default: 120_000). */
+  startTimeoutMS?: number;
+  /**
+   * Maximum time in milliseconds to wait for the server's first log entry
+   * (default: 600_000 in docker mode, `startTimeoutMS` otherwise). The
+   * listener window restarts from the first entry.
+   */
+  firstLogEntryTimeoutMS?: number;
   /** Docker image or options to run the MongoDB binary in a container. */
   docker?: string | string[];
   /** The host address of the servers (default: '127.0.0.1') */
@@ -103,6 +111,200 @@ export function getKeyFileOption(
   }
   const arg = args.find((a) => a.startsWith('--keyFile='));
   return arg?.split('=')[1];
+}
+
+function findLogDivertingArg(args?: string[]): string | undefined {
+  if (!args) return undefined;
+  for (const arg of args) {
+    // MongoDB parses long options with one or two leading dashes; three
+    // dashes are an unrecognized option that mongod exits on, which the
+    // exit diagnostics report.
+    const option = arg.startsWith('--') ? arg.slice(1) : arg;
+    if (option === '-syslog') return '--syslog';
+    if (option === '-logpath' || option.startsWith('-logpath=')) {
+      return '--logpath';
+    }
+  }
+  return undefined;
+}
+
+/** Throws if the server's log would bypass the output the runner reads for its listener line. */
+function rejectLogDivertingArgs(args?: string[]): void {
+  const divertingArg = findLogDivertingArg(args);
+  if (divertingArg) {
+    throw new Error(
+      `mongodb-runner cannot track server startup when ${divertingArg} is set; ` +
+        "use the runner's logDir option instead",
+    );
+  }
+}
+
+const MONGOS_PORT_RETRY_LIMIT = 1000;
+
+const DEFAULT_START_TIMEOUT_MS = 120_000;
+
+// Docker starts can spend a long time pulling the image before logging.
+const DEFAULT_DOCKER_FIRST_LOG_ENTRY_TIMEOUT_MS = 600_000;
+
+// How long an exit waits for the log reader to deliver lines written just
+// before the exit. The stream ends on its own; keep the cap generous.
+const EXIT_DRAIN_MS = 5000;
+
+/**
+ * A caller-configured timeout capped by startTimeoutMS, where a zero (no
+ * timeout in the driver) substitutes the bound.
+ */
+function capTimeout(
+  configured: number | undefined,
+  startTimeoutMS: number,
+): number {
+  return Math.min(
+    configured !== undefined && configured > 0 ? configured : startTimeoutMS,
+    startTimeoutMS,
+  );
+}
+
+/**
+ * Timeouts for the startup client that populates build info, each capped by
+ * startTimeoutMS and narrowed only by a positive caller value.
+ */
+function startupClientOptions(
+  configured: Partial<MongoClientOptions>,
+  startTimeoutMS: number,
+): Partial<MongoClientOptions> {
+  return {
+    timeoutMS: capTimeout(configured.timeoutMS, startTimeoutMS),
+    // MongoClient.connect ignores timeoutMS (the driver bounds selection
+    // retries and socket connects with these two instead), so cap them by
+    // the startup bound as well.
+    serverSelectionTimeoutMS: capTimeout(
+      configured.serverSelectionTimeoutMS,
+      startTimeoutMS,
+    ),
+    connectTimeoutMS: capTimeout(configured.connectTimeoutMS, startTimeoutMS),
+  };
+}
+
+/**
+ * The error for a child that exited before reporting its listener, carrying
+ * the log entries the mongos retry loop needs.
+ */
+function makeExitError(
+  opts: {
+    binary: string;
+    pid?: number;
+    errorLogEntries: LogEntry[];
+    logFile?: string;
+  },
+  code: number | null,
+  signal: NodeJS.Signals | null,
+): Error {
+  const suffix = opts.logFile ? `; see ${opts.logFile}` : '';
+  const formattedErrors = opts.errorLogEntries
+    .map((entry) => `${entry.message} ${JSON.stringify(entry.attr)}`)
+    .join(', ');
+  return Object.assign(
+    new Error(
+      `${opts.binary} (pid ${opts.pid ?? 'unknown'}) exited before reporting its listener ` +
+        `(exit code ${String(code)}, signal ${String(signal)})${suffix}` +
+        (formattedErrors ? `: ${formattedErrors}` : ''),
+    ),
+    { errorLogEntries: opts.errorLogEntries },
+  );
+}
+
+/**
+ * Races listener detection against process exit and the startup timeouts:
+ * the first-entry window bounds a silent start and the listener window
+ * restarts from the first entry. Exit errors carry `errorLogEntries` for
+ * the mongos retry loop.
+ */
+function watchServerStartup(
+  proc: ChildProcess,
+  portPromise: Promise<{ port: number }>,
+  opts: {
+    binary: string;
+    pid?: number;
+    startTimeoutMS: number;
+    firstLogEntryTimeoutMS: number;
+    firstLogEntry: Promise<void>;
+    errorLogEntries: LogEntry[];
+    logFile?: string;
+    logStreamEnded: Promise<void>;
+  },
+): Promise<{ port: number }> {
+  const suffix = opts.logFile ? `; see ${opts.logFile}` : '';
+  let firstEntryTimer: NodeJS.Timeout | undefined;
+  let listenerTimer: NodeJS.Timeout | undefined;
+  let settled = false;
+  let onExit: (code: number | null, signal: NodeJS.Signals | null) => void;
+  const exitPromise = new Promise<never>((_, reject) => {
+    onExit = (code, signal) => {
+      void Promise.race([opts.logStreamEnded, sleep(EXIT_DRAIN_MS)]).then(() =>
+        reject(makeExitError(opts, code, signal)),
+      );
+    };
+    proc.once('exit', onExit);
+    // 'exit' does not replay: a child that exited while _start was wiring
+    // the log reader would otherwise lose its exit diagnosis to the
+    // generic no-port error.
+    if (proc.exitCode !== null || proc.signalCode !== null) {
+      onExit(proc.exitCode, proc.signalCode);
+    }
+  });
+  // A drained exit rejection can arrive after the race settled on the port
+  // or timeout promise, so consume it to prevent an unhandled rejection.
+  exitPromise.catch(() => undefined);
+  // The stream ended, so the child is dead or gone: wait for the drained
+  // exit error (no fixed grace; the startup timeout still bounds this).
+  const portOrExitPromise = portPromise.then(async ({ port }) => {
+    if (port !== -1) {
+      // The log reader can deliver a listener line after the process
+      // exited; a server that exited is not started.
+      if (proc.exitCode !== null || proc.signalCode !== null) {
+        await exitPromise;
+      }
+      return { port };
+    }
+    await exitPromise;
+    return { port };
+  });
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    firstEntryTimer = setTimeout(
+      () =>
+        reject(
+          new Error(
+            `${opts.binary} (pid ${opts.pid ?? 'unknown'}) did not log its first entry within ` +
+              `${opts.firstLogEntryTimeoutMS}ms${suffix}`,
+          ),
+        ),
+      opts.firstLogEntryTimeoutMS,
+    );
+    firstEntryTimer.unref();
+    void opts.firstLogEntry.then(() => {
+      if (settled) return;
+      clearTimeout(firstEntryTimer);
+      listenerTimer = setTimeout(
+        () =>
+          reject(
+            new Error(
+              `${opts.binary} (pid ${opts.pid ?? 'unknown'}) did not report its listener within ` +
+                `${opts.startTimeoutMS}ms${suffix}`,
+            ),
+          ),
+        opts.startTimeoutMS,
+      );
+      listenerTimer.unref();
+    });
+  });
+  return Promise.race([portOrExitPromise, exitPromise, timeoutPromise]).finally(
+    () => {
+      settled = true;
+      clearTimeout(firstEntryTimer);
+      clearTimeout(listenerTimer);
+      proc.removeListener('exit', onExit);
+    },
+  );
 }
 
 function isUnauthorizedError(err: unknown): boolean {
@@ -232,15 +434,15 @@ export class MongoServer extends EventEmitter<MongoServerEvents> {
   }
 
   static async start({ ...options }: MongoServerOptions): Promise<MongoServer> {
+    rejectLogDivertingArgs(options.args);
     if (options.binary === 'mongos' && !hasPortArg(options.args)) {
-      // SERVER-78384: mongos before 7.1.0 does not understand `--port 0` ...
-      // Just pick a random port in [1024, 49152), try to listen, and continue until
-      // we find a free one.
+      // SERVER-78384: mongos before 7.1.0 does not understand `--port 0`, so
+      // pick a random port in [1025, 49151) and retry on listener-setup failure.
       const minPort = 1025;
       const maxPort = 49151;
       let port = Math.floor(Math.random() * (maxPort - minPort) + minPort);
-      // eslint-disable-next-line no-constant-condition
-      while (true) {
+      let lastError: unknown;
+      for (let attempts = 0; attempts < MONGOS_PORT_RETRY_LIMIT; attempts++) {
         try {
           debug('Trying to spawn mongos on port', port);
           return await this._start({
@@ -248,18 +450,19 @@ export class MongoServer extends EventEmitter<MongoServerEvents> {
             args: [...(options.args ?? []), '--port', String(port)],
           });
         } catch (err) {
-          if (
-            ((err as any).errorLogEntries as LogEntry[]).some(
-              isFailureToSetupListener,
-            )
-          ) {
-            if (port === maxPort) port = minPort;
-            else port++;
+          lastError = err;
+          const logEntries: LogEntry[] = (err as any).errorLogEntries ?? [];
+          if (logEntries.some(isFailureToSetupListener)) {
+            port = port === maxPort ? minPort : port + 1;
             continue;
           }
           throw err;
         }
       }
+      throw new Error(
+        `mongos could not find a free port after ${MONGOS_PORT_RETRY_LIMIT} attempts; ` +
+          `last error: ${lastError instanceof Error ? lastError.message : String(lastError)}`,
+      );
     }
     return await this._start(options);
   }
@@ -267,6 +470,9 @@ export class MongoServer extends EventEmitter<MongoServerEvents> {
   static async _start({
     ...options
   }: MongoServerOptions): Promise<MongoServer> {
+    // start() checks first for a clearer error, so this repeat only guards
+    // _start's other callers.
+    rejectLogDivertingArgs(options.args);
     const srv = new MongoServer();
     srv.defaultConnectionOptions = { ...options.internalClientOptions };
     srv.isArbiter = !!options.isArbiter;
@@ -333,20 +539,22 @@ export class MongoServer extends EventEmitter<MongoServerEvents> {
     debug('starting server', commandline);
     const [executable, ...args] = commandline;
     srv.commandline = commandline;
+    const startTimeoutMS = options.startTimeoutMS ?? DEFAULT_START_TIMEOUT_MS;
+    let outFile: string | undefined;
+    let proc: ChildProcess;
     let stdout: Readable;
     if (options.logDir) {
       // The server writes straight to the file rather than through a pipe to
       // this process, so it keeps logging after we exit (`start` exits once the
       // cluster is up). We follow the file to see the startup output instead.
       await fs.mkdir(options.logDir, { recursive: true });
-      const outFile = path.join(
+      outFile = path.join(
         options.logDir,
         `${options.binary}-${srv.uuid}-${new Date()
           .toISOString()
           .replace(/[^-_a-zA-Z0-9.]/g, '')}.log`,
       );
       const handle = await fs.open(outFile, 'a');
-      let proc: ChildProcess;
       try {
         proc = spawn(executable, args, {
           stdio: ['inherit', handle.fd, handle.fd],
@@ -362,26 +570,34 @@ export class MongoServer extends EventEmitter<MongoServerEvents> {
       srv.logTail = tailFileUntilExit(outFile, proc);
       stdout = srv.logTail;
     } else {
-      const proc = spawn(executable, args, {
+      const pipedProc = spawn(executable, args, {
         stdio: ['inherit', 'pipe', 'pipe'],
         cwd: options.tmpDir,
         detached: options.detached ?? true,
       });
+      proc = pipedProc;
       await once(proc, 'spawn');
       srv.childProcess = proc;
       srv.pid = proc.pid;
-      stdout = proc.stdout;
-      stdout.setEncoding('utf8');
-      proc.stderr.setEncoding('utf8');
-      proc.stderr.on('data', (chunk) => debug('server stderr', chunk));
-      proc.stderr.resume();
+      stdout = pipedProc.stdout;
+      pipedProc.stderr.setEncoding('utf8');
+      pipedProc.stderr.on('data', (chunk) => debug('server stderr', chunk));
+      pipedProc.stderr.resume();
       stdout.resume();
     }
 
     const errorLogEntries: LogEntry[] = [];
     try {
       const logEntryStream = Readable.from(createLogEntryIterator(stdout));
+      const logStreamEnded = new Promise<void>((resolve) =>
+        logEntryStream.once('end', () => resolve()),
+      );
+      let firstLogEntryResolve: () => void;
+      const firstLogEntry = new Promise<void>(
+        (resolve) => (firstLogEntryResolve = resolve),
+      );
       logEntryStream.on('data', (entry: LogEntry) => {
+        firstLogEntryResolve();
         srv.emit('mongoLog', entry);
         if (!srv.closing && ['E', 'F'].includes(entry.severity)) {
           errorLogEntries.push(entry);
@@ -402,7 +618,24 @@ export class MongoServer extends EventEmitter<MongoServerEvents> {
           /* ignore error */
         },
       );
-      const { port } = await filterLogStreamForPort(logEntryStream);
+      const { port } = await watchServerStartup(
+        proc,
+        filterLogStreamForPort(logEntryStream),
+        {
+          binary: options.binary,
+          pid: srv.pid,
+          startTimeoutMS,
+          firstLogEntryTimeoutMS:
+            options.firstLogEntryTimeoutMS ??
+            (options.docker
+              ? DEFAULT_DOCKER_FIRST_LOG_ENTRY_TIMEOUT_MS
+              : startTimeoutMS),
+          firstLogEntry,
+          errorLogEntries,
+          logFile: outFile,
+          logStreamEnded,
+        },
+      );
       debug('server listening on port', port);
       if (port === -1) {
         // This likely means that stdout ended before we could get a path/port
@@ -429,9 +662,53 @@ export class MongoServer extends EventEmitter<MongoServerEvents> {
       // as part of the cluster's startup process when authenticating,
       // enforced by its `assertAllServersHaveInsertedLocalMetadata()` check.
       if (!keyFilePath) {
-        const buildInfoError = await srv._populateBuildInfo('insert-new');
-        if (buildInfoError) {
-          debug('failed to get buildInfo', buildInfoError);
+        // The listener line can precede a crash: watch for exit across the
+        // buildInfo phase instead of returning a dead server.
+        let onStartupExit:
+          | ((code: number | null, signal: NodeJS.Signals | null) => void)
+          | undefined;
+        const exitedAfterAccept = new Promise<never>((_, reject) => {
+          onStartupExit = (code, signal) => {
+            void Promise.race([logStreamEnded, sleep(EXIT_DRAIN_MS)]).then(() =>
+              reject(
+                makeExitError(
+                  {
+                    binary: options.binary,
+                    pid: srv.pid,
+                    errorLogEntries,
+                    logFile: outFile,
+                  },
+                  code,
+                  signal,
+                ),
+              ),
+            );
+          };
+          proc.once('exit', onStartupExit);
+          if (proc.exitCode !== null || proc.signalCode !== null) {
+            onStartupExit(proc.exitCode, proc.signalCode);
+          }
+        });
+        // A drain-delayed rejection can arrive after this race has settled.
+        exitedAfterAccept.catch(() => undefined);
+        try {
+          const buildInfoError = await Promise.race([
+            srv._populateBuildInfo(
+              'insert-new',
+              startupClientOptions(
+                options.internalClientOptions ?? {},
+                startTimeoutMS,
+              ),
+            ),
+            exitedAfterAccept,
+          ]);
+          if (buildInfoError) {
+            debug('failed to get buildInfo', buildInfoError);
+          }
+        } finally {
+          if (onStartupExit) {
+            proc.removeListener('exit', onStartupExit);
+          }
         }
       }
     } catch (err) {

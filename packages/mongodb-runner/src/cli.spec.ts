@@ -123,7 +123,11 @@ describe('cli', function () {
         '--setParameter',
         'nonexistentParam=1',
       ]);
-      expect(stderr, `attempt ${i}`).to.include('Server failed to start');
+      // The exit error names the exited process. The old no-port message
+      // ('Server failed to start') remains for servers that never exit.
+      expect(stderr, `attempt ${i}`).to.include(
+        'exited before reporting its listener',
+      );
     }
   });
 
@@ -509,5 +513,16 @@ describe('cli', function () {
       stderr,
       'a directory without the SLS files should be rejected',
     ).to.include('not a disaggregated-storage-capable MongoDB build');
+  });
+
+  it('lists the startup timeout options in --help', async function () {
+    const stdout = await runCli(['--help']);
+    expect(stdout, '--startTimeoutMS should appear in --help').to.include(
+      '--startTimeoutMS',
+    );
+    expect(
+      stdout,
+      '--firstLogEntryTimeoutMS should appear in --help',
+    ).to.include('--firstLogEntryTimeoutMS');
   });
 });

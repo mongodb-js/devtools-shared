@@ -82,6 +82,21 @@ import type { MongoClientOptions } from 'mongodb';
       default: defaultRunnerDir,
       describe: 'Directory for storing cluster metadata',
     })
+    .option('startTimeoutMS', {
+      type: 'number',
+      // The kebab spelling is accepted as an alias: yargs would otherwise
+      // camel-case it to startTimeoutMs (lowercase s) and silently no-op,
+      // same as createKeyFile above.
+      alias: 'start-timeout-ms',
+      describe:
+        'Maximum time in milliseconds to wait for a server to report its listener (default: 120000). A server that exits first fails the start immediately',
+    })
+    .option('firstLogEntryTimeoutMS', {
+      type: 'number',
+      alias: 'first-log-entry-timeout-ms',
+      describe:
+        "Maximum time in milliseconds to wait for a server's first log entry (default: 600000 in docker mode, startTimeoutMS otherwise). The listener window restarts from the first entry",
+    })
     .option('docker', {
       type: 'string',
       describe: 'Docker image name to run server instances under',
