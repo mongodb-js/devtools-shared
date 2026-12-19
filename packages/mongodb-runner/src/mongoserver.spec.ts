@@ -7,6 +7,7 @@ import * as tailFile from './tail-file';
 import type { FileTailStream } from './tail-file';
 import { PassThrough } from 'stream';
 import { promises as fs } from 'fs';
+import fsCallback from 'fs';
 import path from 'path';
 import os from 'os';
 
@@ -498,6 +499,59 @@ describe('MongoServer', function () {
         /could not find a free port after 1000 attempts/,
       );
     } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('still surfaces a bind failure whose log delivery lags the exit', async function () {
+    this.timeout(10_000);
+    if (process.platform === 'win32') this.skip();
+    const tmpDir = await fs.mkdtemp(
+      path.join(os.tmpdir(), 'runner-slowdrain-'),
+    );
+    const binDir = path.join(tmpDir, 'bin');
+    await fs.mkdir(binDir);
+    await writeFakeServer(
+      binDir,
+      'mongod',
+      `echo '${BIND_FAILURE_LINE}'; exit 48`,
+    );
+    // Hold every fs.read callback 400ms so the logDir reader's delivery lags
+    // the exit past the drain cap, the shape that once aborted the port ladder.
+    let delayedReads = 0;
+    const originalRead = fsCallback.read;
+    const readStub = sinon.stub(fsCallback, 'read').callsFake(((
+      ...args: any[]
+    ) => {
+      const callback = args[args.length - 1];
+      if (typeof callback === 'function') {
+        delayedReads++;
+        args[args.length - 1] = (...cbArgs: any[]) =>
+          setTimeout(() => callback(...cbArgs), 400);
+      }
+      return (originalRead as any).apply(fsCallback, args);
+    }) as typeof fsCallback.read);
+    try {
+      let rejection: unknown;
+      try {
+        await (MongoServer as any)._start({
+          binary: 'mongod',
+          binDir,
+          tmpDir,
+          logDir: path.join(tmpDir, 'logs'),
+          startTimeoutMS: 10_000,
+        });
+        rejection = 'start resolved';
+      } catch (err) {
+        rejection = err;
+      }
+      // Guards against a silently inert stub making this test vacuous.
+      expect(delayedReads).to.be.greaterThan(0);
+      // The rejection carries the diagnostic the port ladder retries on.
+      expect(String(rejection)).to.match(/Failed to setup listener/);
+      expect((rejection as any).errorLogEntries).to.have.lengthOf.at.least(1);
+    } finally {
+      readStub.restore();
       await fs.rm(tmpDir, { recursive: true, force: true });
     }
   });

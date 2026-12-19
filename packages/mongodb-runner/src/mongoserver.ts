@@ -147,8 +147,8 @@ const DEFAULT_START_TIMEOUT_MS = 120_000;
 const DEFAULT_DOCKER_FIRST_LOG_ENTRY_TIMEOUT_MS = 600_000;
 
 // How long an exit waits for the log reader to deliver lines written just
-// before the exit.
-const EXIT_DRAIN_MS = 250;
+// before the exit. The stream ends on its own; keep the cap generous.
+const EXIT_DRAIN_MS = 5000;
 
 /**
  * A caller-configured timeout capped by startTimeoutMS, where a zero (no
