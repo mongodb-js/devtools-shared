@@ -86,7 +86,9 @@ describe('ServerLogsChecker', function () {
     let clusterStart: Promise<MongoCluster> | undefined;
 
     beforeEach(async function () {
-      this.timeout(600_000); // Cold Windows downloads and extraction can be slow.
+      // A cold weekly binary cache makes the download take minutes (the
+      // runner suite uses the same bound).
+      this.timeout(1_000_000);
       clusterStart = MongoCluster.start({
         topology: 'replset',
         secondaries: 0,

@@ -55,6 +55,17 @@ Options:
       --tmpDir       Directory for temporary files    [string] [default: "/tmp"]
       --runnerDir    Directory for storing cluster metadata
                            [string] [default: "/home/addaleax/.mongodb/runner2"]
+      --startTimeoutMS, --start-timeout-ms  Maximum time in milliseconds to
+                                            wait for a server to report its
+                                            listener (default: 120000). A
+                                            server that exits first fails the
+                                            start immediately          [number]
+      --firstLogEntryTimeoutMS,             Maximum time in milliseconds to
+      --first-log-entry-timeout-ms          wait for a server's first log
+                                            entry (default: 600000 in docker
+                                            mode, startTimeoutMS otherwise).
+                                            The listener window restarts from
+                                            the first entry            [number]
       --docker       Docker image name to run server instances under    [string]
       --id           ID to save the cluster metadata under              [string]
       --all          for `stop`: stop all clusters                     [boolean]
@@ -79,6 +90,15 @@ try {
   await cluster.close();
 }
 ```
+
+`startTimeoutMS`: maximum time in milliseconds to wait for a server to report
+its listener during startup (default 120000). A server that exits first fails
+the start immediately.
+
+`firstLogEntryTimeoutMS`: maximum time in milliseconds to wait for the
+server's first log entry (default 600000 in docker mode, `startTimeoutMS`
+otherwise). The listener window restarts from the first entry, so the
+startup budget skips the image pull and container start.
 
 ## Environment variables
 
