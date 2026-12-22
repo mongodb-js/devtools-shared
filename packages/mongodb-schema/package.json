@@ -13,7 +13,7 @@
     "email": "compass@mongodb.com"
   },
   "homepage": "https://github.com/mongodb-js/devtools-shared",
-  "version": "12.8.32",
+  "version": "12.8.33",
   "repository": {
     "type": "git",
     "url": "https://github.com/mongodb-js/devtools-shared.git"
@@ -84,7 +84,7 @@
   "devDependencies": {
     "@mongodb-js/eslint-config-devtools": "^0.12.1",
     "@mongodb-js/mocha-config-devtools": "^3.0.2",
-    "@mongodb-js/mongodb-runner": "^8.8.7",
+    "@mongodb-js/mongodb-runner": "^8.8.8",
     "@mongodb-js/prettier-config-devtools": "^1.0.7",
     "@mongodb-js/tsconfig-devtools": "^1.1.7",
     "@types/chai": "^5.2.3",
