@@ -94,6 +94,18 @@ describe('dictionary-based secret redaction', function () {
     });
   });
 
+  it('redacts a password before a user name that it contains', function () {
+    const content = 'user: admin, pwd: admin-hunter2';
+
+    const redacted = redact(content, [
+      { value: 'admin', kind: 'user' },
+      { value: 'admin-hunter2', kind: 'password' },
+    ]);
+
+    // Redacting the user name first would leave part of the password behind
+    expect(redacted).to.equal('user: <user>, pwd: <password>');
+  });
+
   describe('special characters in passwords', function () {
     it('redacts passwords at start, end, or entire string', function () {
       expect(

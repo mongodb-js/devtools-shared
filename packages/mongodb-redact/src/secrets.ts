@@ -4,12 +4,14 @@
 // faster to call.
 import _escape from 'regexp.escape';
 
+// Roughly ordered by sensitivity, since that influences the order in which
+// secrets are redacted.
 export const SECRET_KIND = [
-  'base64',
   'private key',
-  'user',
   'password',
+  'user',
   'email',
+  'base64',
   'ip',
   'url',
   'mongodb uri',
