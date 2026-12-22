@@ -29,7 +29,7 @@ describe('parse', function () {
       '{a: ISODate().getTime().__lookupSetter__("__proto__").constructor("return process").call()}',
       '{a: new Date().getTime().__lookupGetter__("__proto__").constructor("return process").apply()}',
       '{a: ISODate().getTime().__lookupGetter__("__proto__").constructor("return process").bind()()}',
-      '{a: Binary.constructor("return process")()}',
+      '{a: Binary.constructor("return process")}',
       '{a: "abc".toUpperCase()}',
     ]) {
       it(`rejects ${input}`, function () {
