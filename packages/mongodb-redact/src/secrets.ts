@@ -1,6 +1,8 @@
 // RegExp.escape is not widely available yet, so we are going to use regexp.escape
 // as it's extremely simple and at some point we can get rid of it easily.
-import escape from 'regexp.escape';
+// We still prefer the built-in when it's available, as it is significantly
+// faster to call.
+import _escape from 'regexp.escape';
 
 export const SECRET_KIND = [
   'base64',
@@ -20,6 +22,10 @@ export type Secret = {
   readonly kind: SecretKind;
 };
 
+const escape =
+  'escape' in RegExp && typeof RegExp.escape === 'function'
+    ? (RegExp.escape as (str: string) => string)
+    : _escape;
 const cachedSecretsReplacers = new WeakMap<
   object,
   <T extends string>(content: T) => T
