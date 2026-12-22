@@ -42,12 +42,12 @@ export class FileTailStream extends Readable {
 
   ref(): void {
     this.refed = true;
-    this.timer?.ref();
+    this.timer?.ref?.();
   }
 
   unref(): void {
     this.refed = false;
-    this.timer?.unref();
+    this.timer?.unref?.();
   }
 
   override _destroy(
@@ -79,7 +79,7 @@ export class FileTailStream extends Readable {
           this.push(null);
         } else {
           this.timer = setTimeout(() => this.poll(), POLL_INTERVAL_MS);
-          if (!this.refed) this.timer.unref();
+          if (!this.refed) this.timer.unref?.();
         }
       },
     );

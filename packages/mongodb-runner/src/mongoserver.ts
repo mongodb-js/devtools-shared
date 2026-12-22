@@ -280,7 +280,7 @@ function watchServerStartup(
         ),
       opts.firstLogEntryTimeoutMS,
     );
-    firstEntryTimer.unref();
+    firstEntryTimer.unref?.();
     void opts.firstLogEntry.then(() => {
       if (settled) return;
       clearTimeout(firstEntryTimer);
@@ -294,7 +294,7 @@ function watchServerStartup(
           ),
         opts.startTimeoutMS,
       );
-      listenerTimer.unref();
+      listenerTimer.unref?.();
     });
   });
   return Promise.race([portOrExitPromise, exitPromise, timeoutPromise]).finally(
