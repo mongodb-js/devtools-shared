@@ -31,21 +31,42 @@ const cachedSecretsReplacers = new WeakMap<
   <T extends string>(content: T) => T
 >();
 
+// Build a secret replacer. Instead of a naive approach, we cache
+// a replacer function build for each secrets input, so that repeated
+// calls with the same array (which is a typical case, because the core
+// redact function often works on nested objects) are sped up.
+// We also group secrets by their kind to reduce the number of total
+// regular expression replacements we need to perform.
+// (NB: The secrets cache is currently based on the array reference,
+// not its contents, as we would not be able to rely on regular GC
+// in that case. If it turns out to be helpful, it could be replaced
+// by a LRU cache based on the serialized contents of `secrets`.)
 function getSecretsReplacer(secrets: Secret[], secretCacheKey: object) {
   const existingEntry = cachedSecretsReplacers.get(secretCacheKey);
   if (existingEntry) {
     return existingEntry;
   }
-  const replacements: [RegExp, string][] = [];
+
+  const groupedByKind = new Map<SecretKind, string[]>(
+    SECRET_KIND.map((kind) => [kind, []]),
+  );
   for (const { value, kind } of secrets) {
     if (!SECRET_KIND.includes(kind)) {
       throw new Error(
         `Unknown secret kind ${kind}. Valid types: ${SECRET_KIND.join(', ')}`,
       );
     }
+    if (value.length === 0) continue;
 
-    const escapedValue = escape(value);
-    const regex = new RegExp(`(?<!\\w)${escapedValue}(?!\\w)`, 'g');
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+    groupedByKind.get(kind)!.push(value);
+  }
+
+  const replacements: [RegExp, string][] = [];
+  for (const [kind, values] of groupedByKind) {
+    if (values.length === 0) continue;
+    const escapedValue = values.map((value) => escape(value)).join('|');
+    const regex = new RegExp(`(?<!\\w)(${escapedValue})(?!\\w)`, 'g');
     replacements.push([regex, `<${kind}>`]);
   }
 
