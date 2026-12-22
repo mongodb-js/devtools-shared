@@ -37,6 +37,12 @@ describe('parse', function () {
       });
     }
 
+    it('rejects allow-listed method names on a disallowed runtime receiver', function () {
+      expect(() =>
+        parse(`{a: new Date(0).toISOString().split('-').toString()}`, loose),
+      ).to.throw("Method 'toString' is not allowed");
+    });
+
     for (const input of [
       '{t: ISODate(new Date().getTime())}',
       '{t: new Date(new ISODate().setDate(new ISODate().getDate() - 3))}',
