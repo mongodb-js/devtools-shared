@@ -2,8 +2,8 @@ import type { Node, BaseCallExpression, Identifier } from 'estree';
 
 import {
   GLOBAL_FUNCTIONS,
-  isMethodWhitelisted,
-  isPrimitiveMethodWhitelisted,
+  isMethodAllowListed,
+  isPrimitiveMethodAllowListed,
   GLOBALS,
 } from './scope.js';
 import type { Options } from './options.js';
@@ -35,7 +35,7 @@ class Checker {
 
         if (object.type === 'Literal' && property.type === 'Identifier') {
           return (
-            isMethodWhitelisted(typeof object.value, property.name) &&
+            isMethodAllowListed(typeof object.value, property.name) &&
             node.arguments.every(this.checkSafeExpression)
           );
         } else if (
@@ -43,7 +43,7 @@ class Checker {
           property.type === 'Identifier'
         ) {
           return (
-            isMethodWhitelisted(object.name, property.name) &&
+            isMethodAllowListed(object.name, property.name) &&
             node.arguments.every(this.checkSafeExpression)
           );
         } else if (
@@ -53,7 +53,7 @@ class Checker {
         ) {
           const callee = object.callee;
           return (
-            isMethodWhitelisted(callee.name, property.name) &&
+            isMethodAllowListed(callee.name, property.name) &&
             object.arguments.every(this.checkSafeExpression) &&
             node.arguments.every(this.checkSafeExpression)
           );
@@ -62,7 +62,7 @@ class Checker {
           // primitive methods; eval.ts re-checks against the runtime type.
           return (
             property.type === 'Identifier' &&
-            isPrimitiveMethodWhitelisted(property.name) &&
+            isPrimitiveMethodAllowListed(property.name) &&
             this.checkSafeExpression(object) &&
             node.arguments.every(this.checkSafeExpression)
           );
