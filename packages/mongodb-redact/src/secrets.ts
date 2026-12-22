@@ -20,11 +20,17 @@ export type Secret = {
   readonly kind: SecretKind;
 };
 
-export function redactSecretsOnString<T extends string>(
-  content: T,
-  secrets: Secret[],
-): T {
-  let result = content;
+const cachedSecretsReplacers = new WeakMap<
+  object,
+  <T extends string>(content: T) => T
+>();
+
+function getSecretsReplacer(secrets: Secret[], secretCacheKey: object) {
+  const existingEntry = cachedSecretsReplacers.get(secretCacheKey);
+  if (existingEntry) {
+    return existingEntry;
+  }
+  const replacements: [RegExp, string][] = [];
   for (const { value, kind } of secrets) {
     if (!SECRET_KIND.includes(kind)) {
       throw new Error(
@@ -32,12 +38,26 @@ export function redactSecretsOnString<T extends string>(
       );
     }
 
-    // Escape the value for use in regex and use negative lookahead/lookbehind
-    // to match secrets not surrounded by word characters
     const escapedValue = escape(value);
     const regex = new RegExp(`(?<!\\w)${escapedValue}(?!\\w)`, 'g');
-    result = result.replace(regex, `<${kind}>`) as T;
+    replacements.push([regex, `<${kind}>`]);
   }
 
-  return result;
+  const builtReplacer = <T extends string>(content: T): T => {
+    let result = content;
+    for (const [regex, replacement] of replacements) {
+      result = result.replace(regex, replacement) as T;
+    }
+    return result;
+  };
+  cachedSecretsReplacers.set(secretCacheKey, builtReplacer);
+  return builtReplacer;
+}
+
+export function redactSecretsOnString<T extends string>(
+  content: T,
+  secrets: Secret[],
+  secretCacheKey: object,
+): T {
+  return getSecretsReplacer(secrets, secretCacheKey)(content);
 }

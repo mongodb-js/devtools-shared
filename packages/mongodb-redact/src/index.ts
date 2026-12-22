@@ -6,13 +6,14 @@ import type { Secret } from './secrets';
 export function redact<T>(
   message: T,
   secrets: Secret[] | undefined = undefined,
+  secretCacheKey: object = {},
 ): T {
   if (isPlainObject(message)) {
     // recursively walk through all values of an object
     const newMessage = Object.fromEntries(
       Object.entries(message).map(([key, value]) => [
         key,
-        redact(value, secrets),
+        redact(value, secrets, secretCacheKey),
       ]),
     ) as T;
 
@@ -26,7 +27,7 @@ export function redact<T>(
 
   if (Array.isArray(message)) {
     // walk through array and redact each value
-    return message.map((msg) => redact(msg, secrets)) as T;
+    return message.map((msg) => redact(msg, secrets, secretCacheKey)) as T;
   }
   if (typeof message !== 'string') {
     // all non-string types can be safely returned
@@ -34,7 +35,7 @@ export function redact<T>(
   }
 
   if (secrets) {
-    message = redactSecretsOnString(message, secrets);
+    message = redactSecretsOnString(message, secrets, secretCacheKey);
   }
 
   // apply all available regexes to the string
