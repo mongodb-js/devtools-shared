@@ -94,6 +94,15 @@ describe('dictionary-based secret redaction', function () {
     });
   });
 
+  it('redacts adjacent secrets separated by a word boundary', function () {
+    const redacted = redact('prefix!hunter2', [
+      { value: 'prefix', kind: 'password' },
+      { value: '!hunter2', kind: 'password' },
+    ]);
+
+    expect(redacted).to.equal('<password><password>');
+  });
+
   it('redacts a password before a user name that it contains', function () {
     const content = 'user: admin, pwd: admin-hunter2';
 

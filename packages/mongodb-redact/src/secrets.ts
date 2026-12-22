@@ -68,7 +68,10 @@ function getSecretsReplacer(secrets: Secret[], secretCacheKey: object) {
   for (const [kind, values] of groupedByKind) {
     if (values.length === 0) continue;
     const escapedValue = values.map((value) => escape(value)).join('|');
-    const regex = new RegExp(`(?<!\\w)(${escapedValue})(?!\\w)`, 'g');
+    const regex = new RegExp(
+      `(\\b|(?<!\\w))(${escapedValue})(\\b|(?<!\\w))`,
+      'g',
+    );
     replacements.push([regex, `<${kind}>`]);
   }
 
