@@ -6,7 +6,12 @@ import type {
   FunctionExpression,
   ArrowFunctionExpression,
 } from 'estree';
-import { getScopeFunction, getClass, GLOBALS } from './scope.js';
+import {
+  getScopeFunction,
+  getClass,
+  GLOBALS,
+  isMethodAllowedOn,
+} from './scope.js';
 
 const unaryExpression = (node: UnaryExpression): any => {
   if (!node.prefix) throw new Error('Malformed UnaryExpression');
@@ -101,6 +106,9 @@ const memberExpression = (node: CallExpression, withNew: boolean): any => {
 
       if (!calleeFn)
         throw new Error('Expected CallExpression property to be an identifier');
+
+      if (!isMethodAllowedOn(calleeThis, calleeFn))
+        throw new Error(`Method '${calleeFn}' is not allowed`);
 
       const args = node.arguments.map((arg) => walk(arg));
       return calleeThis[calleeFn](...args);
