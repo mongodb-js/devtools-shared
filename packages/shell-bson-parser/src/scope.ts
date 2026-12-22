@@ -314,7 +314,7 @@ const ALLOWED_CLASS_EXPRESSIONS: ClassExpressions = lookupMap({
   }),
   Binary: lookupMap({
     class: bson.Binary,
-    // lookupMap: a plain object would whitelist inherited names like `constructor`
+    // lookupMap: a plain object would allowlist inherited names like `constructor`
     allowedMethods: lookupMap({
       createFromHexString: true,
       createFromBase64: true,
@@ -343,7 +343,7 @@ export function getScopeFunction(key: string, withNew: boolean): Function {
   );
 }
 
-export function isMethodWhitelisted(member: string, property: string): boolean {
+export function isMethodAllowListed(member: string, property: string): boolean {
   if (Object.prototype.hasOwnProperty.call(ALLOWED_CLASS_EXPRESSIONS, member)) {
     const allowedMethods = ALLOWED_CLASS_EXPRESSIONS[member].allowedMethods;
 
@@ -373,7 +373,7 @@ const PRIMITIVE_METHODS: { [type: string]: AllowedMethods } = lookupMap({
   number: lookupMap({ toString: true }),
 });
 
-export function isPrimitiveMethodWhitelisted(property: string): boolean {
+export function isPrimitiveMethodAllowListed(property: string): boolean {
   return !!PRIMITIVE_METHODS.string[property];
 }
 
@@ -384,10 +384,10 @@ export function isPrimitiveMethodWhitelisted(property: string): boolean {
 export function isMethodAllowedOn(receiver: unknown, method: string): boolean {
   for (const member of Object.keys(ALLOWED_CLASS_EXPRESSIONS)) {
     if (receiver === ALLOWED_CLASS_EXPRESSIONS[member].class) {
-      return !!isMethodWhitelisted(member, method);
+      return !!isMethodAllowListed(member, method);
     }
   }
-  if (receiver instanceof Date) return !!isMethodWhitelisted('Date', method);
+  if (receiver instanceof Date) return !!isMethodAllowListed('Date', method);
   const type = typeof receiver;
   if (type === 'string' || type === 'number') {
     return !!PRIMITIVE_METHODS[type][method];
