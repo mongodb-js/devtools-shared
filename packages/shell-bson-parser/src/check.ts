@@ -1,6 +1,11 @@
 import type { Node, BaseCallExpression, Identifier } from 'estree';
 
-import { GLOBAL_FUNCTIONS, isMethodWhitelisted, GLOBALS } from './scope.js';
+import {
+  GLOBAL_FUNCTIONS,
+  isMethodWhitelisted,
+  isPrimitiveMethodWhitelisted,
+  GLOBALS,
+} from './scope.js';
 import type { Options } from './options.js';
 import { attachLocation } from './eval.js';
 
@@ -49,10 +54,15 @@ class Checker {
           const callee = object.callee;
           return (
             isMethodWhitelisted(callee.name, property.name) &&
+            object.arguments.every(this.checkSafeExpression) &&
             node.arguments.every(this.checkSafeExpression)
           );
         } else {
+          // Arbitrary receiver (e.g. a chained call): only allow-listed
+          // primitive methods; eval.ts re-checks against the runtime type.
           return (
+            property.type === 'Identifier' &&
+            isPrimitiveMethodWhitelisted(property.name) &&
             this.checkSafeExpression(object) &&
             node.arguments.every(this.checkSafeExpression)
           );

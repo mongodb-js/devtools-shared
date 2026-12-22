@@ -304,6 +304,7 @@ const ALLOWED_CLASS_EXPRESSIONS: ClassExpressions = lookupMap({
       setUTCSeconds: true,
       setYear: true,
       toISOString: true,
+      UTC: true,
       valueOf: true,
     }),
   }),
@@ -313,10 +314,11 @@ const ALLOWED_CLASS_EXPRESSIONS: ClassExpressions = lookupMap({
   }),
   Binary: lookupMap({
     class: bson.Binary,
-    allowedMethods: {
+    // lookupMap: a plain object would whitelist inherited names like `constructor`
+    allowedMethods: lookupMap({
       createFromHexString: true,
       createFromBase64: true,
-    },
+    }),
   }),
 });
 
@@ -354,6 +356,42 @@ export function isMethodWhitelisted(member: string, property: string): boolean {
     return allowedMethods[property];
   }
 
+  return false;
+}
+
+// Methods allowed on primitive values returned by other calls,
+// e.g. `new Date().toISOString().slice(0, 10)`.
+const PRIMITIVE_METHODS: { [type: string]: AllowedMethods } = lookupMap({
+  string: lookupMap({
+    slice: true,
+    substring: true,
+    replace: true,
+    split: true,
+    padStart: true,
+    toString: true,
+  }),
+  number: lookupMap({ toString: true }),
+});
+
+export function isPrimitiveMethodWhitelisted(property: string): boolean {
+  return !!PRIMITIVE_METHODS.string[property];
+}
+
+/**
+ * Runtime check at the point of invocation: is `method` allowed on the
+ * actual `receiver` value? Defense-in-depth on top of the AST checker.
+ */
+export function isMethodAllowedOn(receiver: unknown, method: string): boolean {
+  for (const member of Object.keys(ALLOWED_CLASS_EXPRESSIONS)) {
+    if (receiver === ALLOWED_CLASS_EXPRESSIONS[member].class) {
+      return !!isMethodWhitelisted(member, method);
+    }
+  }
+  if (receiver instanceof Date) return !!isMethodWhitelisted('Date', method);
+  const type = typeof receiver;
+  if (type === 'string' || type === 'number') {
+    return !!PRIMITIVE_METHODS[type][method];
+  }
   return false;
 }
 

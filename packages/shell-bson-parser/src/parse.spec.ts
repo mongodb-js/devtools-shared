@@ -19,6 +19,37 @@ describe('parse', function () {
     });
   }
 
+  describe('sandbox escapes via method calls', function () {
+    const loose = { mode: ParseMode.Loose };
+    for (const input of [
+      '{a: ISODate(Date.constructor("return process").call()).getTime()}',
+      '{a: new Date(Date.constructor("return process").call()).getTime()}',
+      '{a: ISODate(ISODate(Date.constructor("return process").call()).getTime()).getTime()}',
+      '{a: ISODate().getTime().__lookupGetter__("__proto__").constructor("return process").call()}',
+      '{a: ISODate().getTime().__lookupSetter__("__proto__").constructor("return process").call()}',
+      '{a: new Date().getTime().__lookupGetter__("__proto__").constructor("return process").apply()}',
+      '{a: ISODate().getTime().__lookupGetter__("__proto__").constructor("return process").bind()()}',
+      '{a: Binary.constructor("return process")()}',
+      '{a: "abc".toUpperCase()}',
+    ]) {
+      it(`rejects ${input}`, function () {
+        expect(() => parse(input, loose)).to.throw();
+      });
+    }
+
+    for (const input of [
+      '{t: ISODate(new Date().getTime())}',
+      '{t: new Date(new ISODate().setDate(new ISODate().getDate() - 3))}',
+      '{t: new Date().toISOString().slice(0, 10)}',
+      '{t: new Date(Date.UTC(2024, 0, 1)).getTime()}',
+      '{t: new Date().getTime().toString()}',
+    ]) {
+      it(`allows ${input}`, function () {
+        expect(() => parse(input, loose)).not.to.throw();
+      });
+    }
+  });
+
   describe('error locations', function () {
     function getError(input: string, options?: Partial<Options>) {
       try {
