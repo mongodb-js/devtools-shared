@@ -113,6 +113,28 @@ describe('mongodb-redact', function () {
       expect(redact(PRIVATE_KEY)).to.equal('<private key>');
     });
 
+    for (const label of [
+      'RSA PRIVATE KEY',
+      'PRIVATE KEY',
+      'EC PRIVATE KEY',
+      'ENCRYPTED PRIVATE KEY',
+    ]) {
+      it(`should redact a multi-line ${label} block`, function () {
+        const pem = `-----BEGIN ${label}-----\nMIICXgIBAAKBgQC8\nsuFYjwyYaCwsJ1bi\n-----END ${label}-----`;
+        expect(redact(`key:\n${pem}\ndone`)).to.equal(
+          'key:\n<private key>\ndone',
+        );
+      });
+    }
+
+    it('should redact multi-line certificates and keep the text between them', function () {
+      const pem =
+        '-----BEGIN CERTIFICATE-----\r\nMIIDdzCCAl+gAwIB\r\n-----END CERTIFICATE-----';
+      expect(redact(`${pem}\nintermediate:\n${pem}`)).to.equal(
+        '<certificate>\nintermediate:\n<certificate>',
+      );
+    });
+
     it('should redact OS X user paths', function () {
       let res = redact(
         '/Users/foo/Applications/MongoDB%20Compass.app/Contents/Resources/app/index.html',
