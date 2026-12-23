@@ -217,9 +217,11 @@ The result includes the serialized cluster data, the same fields that
 fields), so no separate `ls` invocation is needed to learn each server's host,
 port, and role. Unlike `ls --json`, it does not include `filepath`, since the
 metadata file location is only meaningful later. As with `ls --json`,
-credentials in the serialized cluster fields are redacted. The
-connection-string fields may still contain authentication credentials, so
-treat the output as sensitive.
+credentials in the serialized cluster fields are redacted. When a keyfile is
+used, the result also contains `keyFilePath` — the generated path with
+`--createKeyFile` or the path supplied via `--keyFile` — though the keyfile's
+contents are still redacted. The connection-string fields may still contain
+authentication credentials, so treat the output as sensitive.
 
 For OIDC clusters the result also contains `oidcIssuer` and
 `connectionStringWithOidc` (the connection string with
