@@ -4,10 +4,16 @@ export const regexes = [
     '$1$2$4<base64>$5',
   ],
 
-  // Certificates and keys
-  [/-----BEGIN CERTIFICATE-----.*-----END CERTIFICATE-----/gm, '<certificate>'],
+  // Certificates and keys. PEM blocks span multiple lines, and the match is
+  // lazy so that text between two blocks is kept.
   [
-    /-----BEGIN RSA PRIVATE KEY-----.*-----END RSA PRIVATE KEY-----/gm,
+    /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/gm,
+    '<certificate>',
+  ],
+  // Matches `PRIVATE KEY` (PKCS#8) and prefixed labels such as
+  // `RSA PRIVATE KEY`, `EC PRIVATE KEY` and `ENCRYPTED PRIVATE KEY`.
+  [
+    /-----BEGIN ((?:[A-Z]+ )?PRIVATE KEY)-----[\s\S]*?-----END \1-----/gm,
     '<private key>',
   ],
 
