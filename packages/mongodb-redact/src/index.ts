@@ -7,7 +7,7 @@ import type { Secret } from './secrets';
  * Redacts secrets and sensitive information from a message.
  * Supports nested objects and arrays, and applies both secret-based and regex-based redactions.
  *
- * `secrets` may a list of custom secrets to redact from the message.
+ * `secrets` may be a list of custom secrets to redact from the message.
  * `secretCacheKey` is an object used to cache secret replacers for performance optimization;
  * you can set it to any object, and repeated calls to redact() may use existing replacers
  * based on that key (i.e. only set it to the same value twice if `secrets` has the same contents).
