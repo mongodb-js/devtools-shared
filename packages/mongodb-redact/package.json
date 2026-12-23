@@ -49,6 +49,7 @@
     "test-cov": "c8 npm run test",
     "test-watch": "npm run test -- --watch",
     "test-ci": "npm run test-cov",
+    "benchmark": "npm run compile && node benchmark/redact.bench.js",
     "reformat": "npm run prettier -- --write ."
   },
   "devDependencies": {
@@ -67,6 +68,7 @@
     "mocha": "^12.0.3",
     "prettier": "^3.9.10",
     "sinon": "^22.1.0",
+    "tinybench": "^6.2.5",
     "typescript": "^5.9.3"
   },
   "dependencies": {
