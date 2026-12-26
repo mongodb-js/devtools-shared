@@ -422,7 +422,7 @@ describe('cli', function () {
     await runCli(['prune']);
   });
 
-  it('redacts credentials in start --json output', async function () {
+  it('redacts credentials and reports a supplied keyfile path in --json', async function () {
     const runnerDir = path.join(tmpDir, 'runner-redaction');
     const keyFile = path.join(tmpDir, 'redaction-keyfile');
     const keyFileContents = 'redactionkeyfilesecret';
@@ -471,6 +471,70 @@ describe('cli', function () {
       parsed.users?.[0],
       'users should still be reported, without the password',
     ).to.deep.equal({ username: 'redactionUser', roles: ['root'] });
+    expect(
+      parsed.keyFilePath,
+      'start --json should report a supplied keyfile path',
+    ).to.equal(keyFile);
+
+    const entries = JSON.parse(
+      await runCli(['ls', '--json', '--runnerDir', runnerDir]),
+    );
+    const entry = entries.find((e: any) => e.id === parsed.id);
+    expect(
+      entry.keyFilePath,
+      'ls --json should report the supplied keyfile path',
+    ).to.equal(keyFile);
+
+    await runCli(['stop', '--all', '--runnerDir', runnerDir]);
+  });
+
+  it('reports the generated keyfile path in start and ls --json', async function () {
+    const runnerDir = path.join(tmpDir, 'runner-keyfile-path');
+    const startStdout = await runCli([
+      'start',
+      '--topology',
+      'standalone',
+      '--createKeyFile',
+      '--tmpDir',
+      tmpDir,
+      '--runnerDir',
+      runnerDir,
+      '--json',
+    ]);
+    const started = JSON.parse(startStdout) as {
+      id: string;
+      keyFilePath?: string;
+    };
+
+    expect(
+      started.keyFilePath,
+      'start --json should report the generated keyfile path',
+    ).to.be.a('string');
+    expect(
+      path.isAbsolute(started.keyFilePath ?? ''),
+      'the reported keyfile path should be absolute',
+    ).to.be.true;
+    const keyFileContents = await fs.readFile(
+      started.keyFilePath ?? '',
+      'utf8',
+    );
+    expect(
+      keyFileContents,
+      'the reported path should point to the generated keyfile',
+    ).to.match(/^[A-Za-z0-9+/=]+$/);
+    expect(
+      startStdout,
+      'the keyfile contents must stay redacted from start --json',
+    ).to.not.contain(keyFileContents);
+
+    const entries = JSON.parse(
+      await runCli(['ls', '--json', '--runnerDir', runnerDir]),
+    );
+    const entry = entries.find((e: any) => e.id === started.id);
+    expect(
+      entry.keyFilePath,
+      'ls --json should report the same keyfile path',
+    ).to.equal(started.keyFilePath);
 
     await runCli(['stop', '--all', '--runnerDir', runnerDir]);
   });
