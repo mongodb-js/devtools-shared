@@ -63,7 +63,7 @@
   },
   "license": "Apache-2.0",
   "dependencies": {
-    "heap-js": "^3.0.0"
+    "heap-js": "^4.0.2"
   },
   "devDependencies": {
     "@mongodb-js/eslint-config-devtools": "^0.12.1",

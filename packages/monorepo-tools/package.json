@@ -70,8 +70,8 @@
   "dependencies": {
     "chalk": "^6.0.1",
     "find-up": "^8.0.0",
-    "git-log-parser": "^1.2.1",
-    "glob": "^14.0.2",
+    "git-log-parser": "^2.0.0",
+    "glob": "^15.0.12",
     "minimist": "^1.2.8",
     "ora": "^10.0.0",
     "pacote": "^22.0.1",

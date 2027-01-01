@@ -71,7 +71,7 @@
     "asn1js": "^4.1.0",
     "debug": "^4.4.0",
     "mongodb": "~7.5.0",
-    "mongodb-connection-string-url": "^7.0.3",
+    "mongodb-connection-string-url": "^8.0.0",
     "reflect-metadata": "^0.2.2",
     "yargs": "^18.2.0"
   },
