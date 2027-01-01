@@ -72,7 +72,7 @@
     "typescript": "^5.9.3"
   },
   "dependencies": {
-    "mongodb-connection-string-url": "^7.0.3",
+    "mongodb-connection-string-url": "^8.0.0",
     "regexp.escape": "^2.0.1"
   }
 }

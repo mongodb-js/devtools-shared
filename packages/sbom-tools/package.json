@@ -80,7 +80,7 @@
   },
   "dependencies": {
     "@octokit/rest": "^22.0.1",
-    "@pkgjs/nv": "^0.3.0",
+    "@pkgjs/nv": "^1.0.0",
     "commander": "^15.1.0",
     "error-stack-parser": "^2.1.4",
     "find-up": "^8.0.0",

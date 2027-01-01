@@ -73,7 +73,7 @@
     "node-fetch": "^3.3.2",
     "pac-proxy-agent": "^9.1.1",
     "socks-proxy-agent": "^10.1.0",
-    "ssh2": "^1.17.0",
+    "ssh2": "^2.0.0",
     "system-ca": "^3.0.1"
   },
   "devDependencies": {
