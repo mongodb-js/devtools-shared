@@ -23,7 +23,7 @@
   },
   "devDependencies": {
     "@mongodb-js/prettier-config-devtools": "^1.0.7",
-    "prettier": "^3.9.10"
+    "prettier": "^3.10.3"
   },
   "dependencies": {
     "@types/sinon-chai": "^4.0.1",

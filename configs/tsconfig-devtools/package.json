@@ -12,7 +12,7 @@
   },
   "devDependencies": {
     "@mongodb-js/prettier-config-devtools": "^1.0.7",
-    "prettier": "^3.9.10"
+    "prettier": "^3.10.3"
   },
   "scripts": {
     "check": "npm run lint",
