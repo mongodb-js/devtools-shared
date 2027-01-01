@@ -74,12 +74,12 @@
     "@mongodb-js/mongodb-ns": "^3.2.15",
     "bson": "^4.6.3 || ^5 || ^6.10.3 || ^7.3.2",
     "cli-table": "^0.3.4",
-    "js-yaml": "^5.6.0",
+    "js-yaml": "^5.6.1",
     "mongodb": "^6.9.0 || ^7.0.0",
     "numeral": "^2.0.6",
     "progress": "^2.0.3",
     "stats-lite": "^2.0.0",
-    "yargs": "^18.2.0"
+    "yargs": "^18.2.1"
   },
   "devDependencies": {
     "@mongodb-js/eslint-config-devtools": "^0.12.1",

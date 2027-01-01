@@ -69,7 +69,7 @@
     "debug": "^4.4.0",
     "http-proxy-agent": "^9.1.0",
     "https-proxy-agent": "^9.1.0",
-    "lru-cache": "^11.5.4",
+    "lru-cache": "^11.6.6",
     "node-fetch": "^3.3.2",
     "pac-proxy-agent": "^9.1.1",
     "socks-proxy-agent": "^10.1.0",
