@@ -81,7 +81,7 @@
     "@mongodb-js/prettier-config-devtools": "^1.0.7",
     "@mongodb-js/tsconfig-devtools": "^1.1.7",
     "@types/chai": "^5.2.3",
-    "@types/estree": "^1.0.10",
+    "@types/estree": "^1.0.11",
     "@types/mocha": "^10.0.10",
     "benchmark": "^2.1.4",
     "bson": "^4.6.3 || ^5 || ^6.10.3 || ^7.3.2",
@@ -90,9 +90,9 @@
     "depcheck": "^1.4.7",
     "eslint": "^7.25.0 || ^8.0.0",
     "mocha": "^12.0.3",
-    "prettier": "^3.9.10",
+    "prettier": "^3.10.3",
     "sinon": "^22.1.0",
     "typescript": "^5.9.3",
-    "webpack": "^5.112.2"
+    "webpack": "^5.114.3"
   }
 }
