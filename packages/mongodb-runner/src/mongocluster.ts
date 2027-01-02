@@ -287,6 +287,8 @@ export interface SerializedClusterProperties {
   users: MongoDBUserDoc[];
   /** True when the config server replica set is also a data-bearing shard. */
   configShard?: boolean;
+  /** Path to the keyfile used by the cluster, generated or supplied, if any. */
+  keyFilePath?: string;
   options?: MongoClusterOptions;
 }
 
@@ -758,6 +760,7 @@ export class MongoCluster extends EventEmitter<MongoClusterEvents> {
       defaultConnectionOptions: jsonClone(this.defaultConnectionOptions ?? {}),
       users: jsonClone(this.users),
       configShard: this.configShard || undefined,
+      keyFilePath: getKeyFileOption(this.originalOptions?.args),
       options: this.originalOptions
         ? jsonClone(this.originalOptions)
         : undefined,
